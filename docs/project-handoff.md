@@ -82,7 +82,7 @@ The menu on every page is Project, Map, Neighborhood, Identify, Team, then an ac
 
 ### Database (`supabase/*.sql`)
 
-Run the files in this order: `schema` → `cms` → `members` → `community` → `herds`. All of them are safe to re-run, but **after re-running `schema` or `cms`, run `members` again.** Those two files recreate permission rules that check only the old `experts` / `editors` tables, which overwrites the `is_expert()` / `is_editor()` rules from `members`. Until `members` is re-run, email-list experts can't review reports and email-list editors can't save edits.
+Run the files in this order: `schema` → `cms` → `members` → `community` → `herds` → `report-extras`. All of them are safe to re-run, but **after re-running `schema` or `cms`, run `members` again.** Those two files recreate permission rules that check only the old `experts` / `editors` tables, which overwrites the `is_expert()` / `is_editor()` rules from `members`. Until `members` is re-run, email-list experts can't review reports and email-list editors can't save edits.
 
 | File | Contents |
 |---|---|
@@ -91,6 +91,7 @@ Run the files in this order: `schema` → `cms` → `members` → `community` �
 | `members.sql` | `member_emails` (an email and a role, `editor` or `expert`) and the `is_editor()` / `is_expert()` functions. New roles go here, but the functions still accept the old `editors` / `experts` tables, so removing someone means checking all three tables. |
 | `community.sql` | `posts`, `comments`, `flags`; `is_moderator()` (expert or editor); rate-limit triggers; the `public_posts` / `public_comments` views with an inline expert tag; the **private** `community-photos` bucket; and `photo_is_visible(path)`, so only visible posts' photos can be read |
 | `herds.sql` | `cow_herds`. Anyone can read it; editors and experts can add and delete herds. |
+| `report-extras.sql` | `photo_path` and `contact` columns on `reports` (never in `public_reports`); the private `report-photos` bucket (JPEG, 5 MB); anyone can upload (capped at 60 per hour site-wide by `report_photo_quota_ok()`); only experts can read and delete. Run after `members.sql`. |
 
 A schema change needs a matching client change, a README note, and a note to re-run the SQL.
 
@@ -144,6 +145,7 @@ NODE_PATH=$HOME/.claude/skills/playwright/node_modules TARGET_URL=http://localho
 | `tests/risk-fixes.check.js` | Undo reject, dismiss reports, 100-photo paging, signed photo URLs (against a fake Supabase) | 7/7 |
 | `tests/delete-rejected.check.js` | Delete forever on rejected reports only (map list, review dashboard single and batch), and the request a fake Supabase receives | 13/13 |
 | `tests/feedback-fixes.check.js` | Current page in the menu, invasive count, focus outline colours, footer at the bottom, footer link size, headings and landmarks, filter buttons, phone map tip, legend wording | 18/18 (2026-11-29) |
+| `tests/map-usability.check.js` | Report pin, phone report flow, popups below the search bar, thank-you panel, photo and email on reports (demo and fake database), expert shortcut, kept review notes, review map zoom, review page on a phone | 20/20 (2026-11-29) |
 
 All five passed on the current `main`.
 
@@ -255,6 +257,18 @@ delete from public.reports where reporter = 'TEST DATA' and notes like 'TEST REP
   - The phone map tip stays clear of the Legend.
   - Filter buttons use `aria-pressed`, the map page has a `main`, and sub-headings are `h2.sub` (an h2 styled like an h3).
   - Evidence: [evidence/feedback-fixes.md](evidence/feedback-fixes.md).
+- Two agents then used the map like real people: an everyday visitor and a first-time expert. Fixes from that (see [evidence/map-usability.md](evidence/map-usability.md)):
+  - an orange "Your sighting" pin;
+  - a phone flow that scrolls up to the map;
+  - popups that open below the search bar;
+  - no duplicate search results;
+  - a thank-you panel instead of an alert;
+  - everyday patch sizes;
+  - an expert shortcut at the top of the panel;
+  - review notes kept through a reload;
+  - a review map that shows the whole 1 km circle;
+  - a review page that fits a phone.
+- Also from that test, an **optional photo and email on reports**, seen by experts only. **New SQL: `supabase/report-extras.sql`, run after `members.sql`; not yet run.** The privacy page was updated for this, and a coach should re-read it.
 - Still open from that feedback, for the team through Edit page: photos, the Team, Research and Experts sections, a real sighting and herd, and citations. Bigger work: a keyboard and list route to the map records, different shapes for the dot types, and a cited "Does grazing work?" section after checking with an expert.
 
 ## 10. Traps already hit
@@ -267,7 +281,7 @@ delete from public.reports where reporter = 'TEST DATA' and notes like 'TEST REP
 
 ## 11. Open items
 
-**Waiting on the team:** re-run `supabase/members.sql` in Supabase so experts can delete rejected reports. Until then the button says "Couldn't delete, try again". Then try it once as a real expert on a test report.
+**Waiting on the team:** run `supabase/report-extras.sql` (photos and emails on reports), then file one test report with a photo and delete it again. Re-run `supabase/members.sql` in Supabase so experts can delete rejected reports. Until then the button says "Couldn't delete, try again". Then try it once as a real expert on a test report.
 
 **Not confirmed as resolved:**
 - The user said a friend's map report didn't show up for them.

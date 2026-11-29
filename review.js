@@ -3,7 +3,7 @@
 // (see supabase/members.sql); the check here only decides what to show.
 // All report text is written with textContent, never as HTML.
 (function () {
-  const { demo, sb, getMember } = window.phrag;
+  const { demo, sb, getMember, photoUrls } = window.phrag;
   const csv = window.phragCsv;
   const $ = (id) => document.getElementById(id);
 
@@ -63,9 +63,13 @@
         localStorage.setItem(DEMO_KEY, JSON.stringify(left));
         return;
       }
-      const { data, error } = await sb.from("reports").delete().eq("id", id).eq("status", "rejected").select("id");
+      const { data, error } = await sb.from("reports").delete().eq("id", id).eq("status", "rejected").select("id, photo_path");
       if (error) throw error;
       if (!data.length) throw { code: "STALE" };
+      if (data[0].photo_path) { // its photo goes too; if that fails the report is still gone
+        const { error: e2 } = await sb.storage.from("report-photos").remove([data[0].photo_path]);
+        if (e2) console.error(e2);
+      }
     },
   };
 
@@ -78,7 +82,17 @@
   let busy = false;
   let undoSteps = [];
   const selected = new Set();
-  const drafts = new Map(); // note typed but not yet saved, per report
+  // Notes typed but not yet saved, per report. Kept in this browser too, so a reload or a closed
+  // tab doesn't lose them. They're removed once the decision is saved.
+  const DRAFT_KEY = "phragReviewDrafts";
+  class SavedDrafts extends Map {
+    set(k, v) { super.set(k, v); this.save(); return this; }
+    delete(k) { const had = super.delete(k); if (had) this.save(); return had; }
+    save() { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(Object.fromEntries(this))); } catch (e) { /* storage blocked */ } }
+  }
+  const drafts = new SavedDrafts((() => {
+    try { return Object.entries(JSON.parse(localStorage.getItem(DRAFT_KEY) || "{}")); } catch (e) { return []; }
+  })());
 
   // ---------- Helpers ----------
   function el(tag, props, ...kids) {
@@ -185,9 +199,17 @@
     fact("Patch size", SIZES[r.patch_size] || r.patch_size);
     fact("Notes", r.notes || "None");
     fact("Reported by", r.reporter || "No name given");
+    // Email given by the reporter (only experts can read it). Opens a ready-to-send email.
+    if (r.contact) {
+      const subject = `Your Phragmites report from ${r.observed_on}`;
+      const body = `Hi${r.reporter ? " " + r.reporter : ""},\n\nThanks for reporting Phragmites on our map (seen ${r.observed_on}, near ${(+r.lat).toFixed(4)}, ${(+r.lng).toFixed(4)}).\n\n`;
+      fact("Contact", el("a", { href: `mailto:${encodeURIComponent(r.contact)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}` }, "Email the reporter"), ` (${r.contact})`);
+    } else fact("Contact", "None given");
     fact("Filed", filed(r));
     fact("Exact location", `${(+r.lat).toFixed(5)}, ${(+r.lng).toFixed(5)} · `,
       el("a", { href: `https://www.google.com/maps/search/?api=1&query=${+r.lat},${+r.lng}`, target: "_blank", rel: "noopener" }, "Google Maps"));
+
+    renderPhoto(r);
 
     const near = nearRecords(r);
     const tally = (c) => near.filter((p) => category(p.taxon) === c).length;
@@ -214,10 +236,31 @@
       L.circleMarker([p.lat, p.lng], { radius: 5, color: "#fff", weight: 1, fillColor: colors[category(p.taxon)], fillOpacity: 0.95 })
         .bindTooltip(`Public record, ${p.date || "no date"}`).addTo(detailLayer);
     }
+    L.circle([r.lat, r.lng], { radius: NEAR_KM * 1000, color: "#ffd84d", weight: 2, dashArray: "5 5", fill: false, interactive: false }).addTo(detailLayer);
     for (const o of same) L.circleMarker([o.lat, o.lng], { radius: 7, color: "#ffd84d", weight: 3, fill: false }).bindTooltip("Another report").addTo(detailLayer);
     L.circleMarker([r.lat, r.lng], { radius: 11, color: "#ffd84d", weight: 4, fillColor: "#d89a1b", fillOpacity: 0.6 })
       .bindTooltip("This report").addTo(detailLayer);
-    setTimeout(() => { detailMap.invalidateSize(); detailMap.setView([r.lat, r.lng], 16, { animate: false }); }, 0);
+    // Show the whole 1 km circle the evidence counts, so the nearby records are on screen too.
+    setTimeout(() => { detailMap.invalidateSize(); detailMap.fitBounds(L.latLng(r.lat, r.lng).toBounds(NEAR_KM * 2000), { animate: false }); }, 0);
+  }
+
+  // The reporter's photo (experts only). Fetched as a temporary signed address; demo mode keeps it inline.
+  let photoFor = null;
+  async function renderPhoto(r) {
+    const box = $("detail-photo");
+    box.textContent = "";
+    photoFor = r.id;
+    if (!r.photo_path) { box.append(el("p", { className: "rv-muted" }, "No photo attached.")); return; }
+    let src = r.photo_path;
+    if (!src.startsWith("data:")) {
+      box.append(el("p", { className: "rv-muted" }, "Loading photo…"));
+      try { src = (await photoUrls("report-photos", [r.photo_path]))[r.photo_path]; } catch (e) { console.error(e); }
+      if (photoFor !== r.id) return; // another report was opened meanwhile
+      box.textContent = "";
+    }
+    const link = el("a", { href: src, target: "_blank", rel: "noopener" }, el("img", { src, alt: "Photo sent with this report" }));
+    link.querySelector("img").addEventListener("error", () => { box.textContent = ""; box.append(el("p", { className: "rv-muted" }, "The photo couldn't be loaded.")); });
+    box.append(link);
   }
 
   function select(id, openOnPhone) {

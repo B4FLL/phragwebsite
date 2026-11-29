@@ -141,3 +141,12 @@
 /* The map's checkboxes, folded under one line */
 .filter-fold > summary { cursor: pointer; font-weight: 700; color: var(--green-dark); font-size: 1.05rem; }
 .filter-fold[open] > summary { margin-bottom: 8px; }
+
+/* The visitor's own report pin: orange instead of the search pin's blue, with a label */
+.report-pin { filter: hue-rotate(165deg) saturate(1.6); }
+.leaflet-tooltip.report-pin-label { font-weight: 700; background: #fff; border: 2px solid #d35400; color: #7a2e00; }
+.report-done { scroll-margin-top: 80px; /* lands below the sticky header */ background: #eef5f0; border: 1px solid var(--green); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; font-size: 0.92rem; }
+.report-done p { margin: 0 0 4px; }
+.report-done ul { margin: 0; padding-left: 1.2em; }
+.expert-shortcut { background: #eef5f0; border-left: 4px solid var(--green); border-radius: 6px; padding: 8px 10px; font-size: 0.92rem; }
+.report-preview { display: block; max-width: 100%; max-height: 180px; border-radius: 6px; margin: 4px 0 8px; }

@@ -17,15 +17,34 @@ const store = {
     if (error) throw error;
     return data;
   },
+  // Returns true if everything was saved, false if the photo/email had to be left out because the
+  // database doesn't have those columns yet (supabase/report-extras.sql not run).
   async submit(r) {
     if (demo) {
       const all = JSON.parse(localStorage.getItem(DEMO_KEY) || "[]");
-      all.push({ ...r, id: "demo-" + Date.now(), status: "unverified" });
+      all.push({ ...r, id: "demo-" + Date.now(), status: "unverified", created_at: new Date().toISOString() });
       localStorage.setItem(DEMO_KEY, JSON.stringify(all));
-      return;
+      return true;
     }
     const { error } = await sb.from("reports").insert(r);
+    if (!error) return true;
+    const extras = "photo_path" in r || "contact" in r;
+    if (extras && (error.code === "PGRST204" || /photo_path|contact/.test(error.message || ""))) {
+      const { photo_path, contact, ...plain } = r;
+      const retry = await sb.from("reports").insert(plain);
+      if (retry.error) throw retry.error;
+      return false;
+    }
+    throw error;
+  },
+  // Saves a report photo (already re-drawn as a JPEG) and returns its path. Demo mode keeps it in
+  // this browser as a data address instead.
+  async uploadPhoto(blob) {
+    if (demo) return new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(blob); });
+    const path = crypto.randomUUID() + ".jpg";
+    const { error } = await sb.storage.from("report-photos").upload(path, blob, { contentType: "image/jpeg" });
     if (error) throw error;
+    return path;
   },
   async listUnverified() {
     if (demo) return JSON.parse(localStorage.getItem(DEMO_KEY) || "[]").filter((r) => r.status === "unverified");
@@ -61,9 +80,13 @@ const store = {
       localStorage.setItem(DEMO_KEY, JSON.stringify(left));
       return;
     }
-    const { data, error } = await sb.from("reports").delete().eq("id", id).eq("status", "rejected").select("id");
+    const { data, error } = await sb.from("reports").delete().eq("id", id).eq("status", "rejected").select("id, photo_path");
     if (error) throw error;
     if (!data.length) throw new Error("not deleted (already gone, no longer rejected, or members.sql not re-run)");
+    if (data[0].photo_path) { // its photo goes too; if that fails the report is still gone
+      const { error: e2 } = await sb.storage.from("report-photos").remove([data[0].photo_path]);
+      if (e2) console.error(e2);
+    }
   },
 };
 
@@ -97,6 +120,9 @@ const herdStore = {
 };
 
 // ---------- Map ----------
+// Popups move the map so they open below the search bar (top) and above the credits (bottom),
+// not hidden behind them. Set before any popup is made.
+L.Popup.mergeOptions({ autoPanPaddingTopLeft: L.point(12, 84), autoPanPaddingBottomRight: L.point(12, 36) });
 // leaflet-rotate adds bearing support; touchRotate lets phones twist with two fingers.
 // minZoom 5 keeps the whole western US in reach but stops zooming out so far that the world repeats.
 const map = L.map("map", { rotate: true, bearing: 0, touchRotate: true, rotateControl: false, minZoom: 5 }).setView([39.3, -111.6], 7);
@@ -644,6 +670,7 @@ L.Control.Legend = L.Control.extend({
   onAdd() {
     const box = L.DomUtil.create("details", "map-legend");
     box.open = window.matchMedia("(min-width: 761px) and (min-height: 860px)").matches;
+    box.addEventListener("toggle", () => { if (box.open) { clearTimeout(hintTimer); $("map-hint").hidden = true; } });
     const title = L.DomUtil.create("summary", "", box);
     title.textContent = "Legend";
     const list = L.DomUtil.create("ul", "", box);
@@ -742,11 +769,13 @@ function setPin(latlng) {
   }
   if (pin) pin.setLatLng(latlng);
   else {
-    pin = L.marker(latlng, { draggable: true }).addTo(map);
+    pin = L.marker(latlng, { draggable: true, icon: new L.Icon.Default({ className: "report-pin" }), title: "Your sighting" }).addTo(map);
+    pin.bindTooltip("Your sighting", { permanent: true, direction: "top", offset: [0, -38], className: "report-pin-label" });
     pin.on("dragend", () => setPin(pin.getLatLng()));
     pin.on("click", removePin);
+    if (phoneLayout()) showHint("Pin placed. Scroll down to fill in the details.", 5000);
   }
-  $("pick-info").textContent = `Pin at ${lat.toFixed(4)}, ${lng.toFixed(4)}. Drag it to adjust, or click the pin to remove it.`;
+  $("pick-info").textContent = `Your orange “Your sighting” pin is placed (${lat.toFixed(4)}, ${lng.toFixed(4)}). Drag it to adjust, or tap it to remove it.`;
 }
 
 // Clicking the pin removes it but keeps the form open so a new spot can be chosen.
@@ -764,18 +793,54 @@ function closeForm() {
   map.off("click", onMapClick);
 }
 function onMapClick(e) { setPin(e.latlng); }
+const phoneLayout = () => window.matchMedia("(max-width: 760px)").matches; // map above the panel
 
 $("pick-btn").addEventListener("click", () => {
   closeHerdForm(); // only one pin form open at a time
   form.hidden = false;
   $("pick-btn").hidden = true;
   $("form-msg").textContent = "";
-  $("pick-info").textContent = "Click the map to place your pin.";
+  $("pick-info").textContent = phoneLayout() ? "Tap the map above to place your pin." : "Click the map to place your pin.";
+  $("report-done").hidden = true;
+  if (phoneLayout()) $("map-wrap").scrollIntoView({ behavior: "smooth", block: "start" });
   form.observed_on.value = new Date().toISOString().slice(0, 10);
   form.observed_on.max = form.observed_on.value;
   map.on("click", onMapClick);
 });
-$("cancel-btn").addEventListener("click", closeForm);
+$("cancel-btn").addEventListener("click", () => { clearPhoto(); closeForm(); });
+
+// Photo: show it, and use the location saved in it (if any) for the pin.
+function clearPhoto() { form.photo.value = ""; $("report-preview").hidden = true; $("report-preview").removeAttribute("src"); }
+form.photo.addEventListener("change", async () => {
+  const file = form.photo.files[0];
+  if (!file) { clearPhoto(); return; }
+  $("report-preview").src = URL.createObjectURL(file);
+  $("report-preview").hidden = false;
+  if (typeof exifr === "undefined") return;
+  try {
+    const gps = await exifr.gps(file);
+    if (gps && Number.isFinite(gps.latitude) && Number.isFinite(gps.longitude)) {
+      const ll = L.latLng(gps.latitude, gps.longitude);
+      setPin(ll);
+      if (pin && pin.getLatLng().equals(ll)) { map.setView(ll, 15); $("pick-info").textContent = "Pin placed from the location saved in your photo. Drag it to adjust."; }
+    }
+  } catch (e) { console.error(e); }
+});
+
+// Re-draws the photo as a JPEG: shrinks big phone photos and drops hidden data such as location.
+// (Same approach as community.js and cms.js; each page keeps its own copy.)
+async function shrinkPhoto(file) {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, (demo ? 1000 : 1600) / bmp.width);
+  const c = document.createElement("canvas");
+  c.width = Math.round(bmp.width * scale);
+  c.height = Math.round(bmp.height * scale);
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise((res) => c.toBlob(res, "image/jpeg", 0.82));
+}
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !form.hidden) closeForm(); });
 
 $("gps-btn").addEventListener("click", () => {
@@ -799,16 +864,37 @@ form.addEventListener("submit", async (e) => {
     notes: form.notes.value.trim() || null,
     reporter: form.reporter.value.trim() || null,
   };
+  const contact = form.contact.value.trim();
+  if (contact) report.contact = contact;
+  const submitBtn = form.querySelector("[type=submit]");
+  submitBtn.disabled = true;
+  $("form-msg").textContent = "Sending…";
+  let photoProblem = false;
   try {
-    await store.submit(report);
+    const file = form.photo.files[0];
+    if (file) {
+      try { report.photo_path = await store.uploadPhoto(await shrinkPhoto(file)); }
+      catch (err) { console.error(err); photoProblem = true; } // the report still goes, without the photo
+    }
+    const complete = await store.submit(report);
+    $("report-extra-note").textContent = !complete
+      ? "Your photo and email couldn't be saved yet (the site is still being set up), but the report itself was."
+      : photoProblem ? "We couldn't attach your photo, so the report was sent without it." : "";
+    $("report-extra-note").hidden = !$("report-extra-note").textContent;
     form.reset();
+    clearPhoto();
     closeForm();
-    alert("Thank you! Your report is on the map as unverified until an expert reviews it.");
+    $("form-msg").textContent = "";
+    const done = $("report-done");
+    done.hidden = false;
+    done.scrollIntoView({ behavior: "smooth", block: "nearest" });
     load();
     if (!$("expert-section").hidden) renderQueue(); // an expert sees their own new report in the queue
   } catch (err) {
     console.error(err);
-    $("form-msg").textContent = "Couldn't save your report. Please try again.";
+    $("form-msg").textContent = /Too many/.test(err && err.message) ? err.message : "Couldn't save your report. Please try again.";
+  } finally {
+    submitBtn.disabled = false;
   }
 });
 
@@ -820,6 +906,7 @@ async function renderQueue() {
   try { items = await store.listUnverified(); }
   catch (e) { q.textContent = "Couldn't load reports (is this account an expert?)."; return; }
   q.textContent = items.length ? "" : "Nothing waiting for review.";
+  $("waiting-count").textContent = items.length;
   for (const r of items) {
     const box = document.createElement("div");
     box.className = "queue-item";
@@ -827,6 +914,7 @@ async function renderQueue() {
     row(box, "Seen", `${r.observed_on} at ${(+r.lat).toFixed(4)}, ${(+r.lng).toFixed(4)}`);
     row(box, "Size", SIZES[r.patch_size]);
     if (r.notes) row(box, "Notes", r.notes);
+    if (r.photo_path || r.contact) row(box, "Extras", [r.photo_path && "photo attached", r.contact && "reporter left an email"].filter(Boolean).join(", ") + " (see the review dashboard)");
     const note = document.createElement("input");
     note.type = "text"; note.placeholder = "Expert note (optional)"; note.maxLength = 1000;
     box.appendChild(note);
@@ -940,6 +1028,7 @@ const renderRejected = () => renderDecided({
     }
     if (!member || !member.isExpert) return;
     $("expert-section").hidden = false;
+    $("expert-shortcut").hidden = false;
     $("expert-email").textContent = member.email;
     renderQueue();
     renderVerified();

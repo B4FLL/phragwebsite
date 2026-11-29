@@ -26,7 +26,8 @@
       bounds: r.boundingbox
         ? [[Number(r.boundingbox[0]), Number(r.boundingbox[2])], [Number(r.boundingbox[1]), Number(r.boundingbox[3])]]
         : null,
-    })).filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lng));
+    })).filter((r, i, all) => Number.isFinite(r.lat) && Number.isFinite(r.lng) &&
+      all.findIndex((o) => o.name === r.name) === i); // the service sometimes returns the same place twice
   }
 
   window.phragGeocode = { search };

@@ -18,6 +18,7 @@ Website and Utah tracking map for our FIRST LEGO League innovation project on in
 - `community.html`, `community.js`, `community.css` – Neighborhood photo feed with comments and expert tags
 - `supabase/community.sql` – tables, privacy rules and photo storage for the Neighborhood feed
 - `supabase/herds.sql` – the cow herds table for the map (run it after `members.sql`)
+- `supabase/report-extras.sql` – optional photo and email on map reports, seen only by experts (run it after `members.sql`)
 - `review.html`, `review.js`, `review-csv.js`, `review.css` – expert review dashboard (see "Expert review dashboard")
 - `privacy.html` – privacy notice and community rules
 - `favicon.svg` – the site icon in the browser tab
@@ -51,7 +52,7 @@ In PowerShell, any static server works; VS Code's "Live Server" extension is the
 GitHub Pages only serves static files, so community reports are stored in Supabase (free tier).
 
 1. Make a project at supabase.com.
-2. **SQL Editor**: paste and run `supabase/schema.sql`, then run `supabase/cms.sql` as a second query, then `supabase/members.sql` as a third, then `supabase/community.sql` as a fourth, then `supabase/herds.sql` as a fifth (cow herds on the map). After updating the site, re-run `schema.sql` (report spam limit), then `members.sql`, then `community.sql` (private photo storage) once; they are safe to re-run.
+2. **SQL Editor**: paste and run `supabase/schema.sql`, then run `supabase/cms.sql` as a second query, then `supabase/members.sql` as a third, then `supabase/community.sql` as a fourth, then `supabase/herds.sql` as a fifth (cow herds on the map), then `supabase/report-extras.sql` as a sixth (photos and emails on reports). After updating the site, re-run `schema.sql` (report spam limit), then `members.sql`, then `community.sql` (private photo storage) once; they are safe to re-run.
 
    **Whenever you re-run `schema.sql` or `cms.sql`, run `members.sql` again afterwards.** Those two scripts reset some permission rules to the old user-ID tables, so people who are experts or editors only through the email list lose the ability to review reports or save edits until `members.sql` restores them.
 3. **Project Settings > API**: copy the Project URL and the `anon` public key into `config.js`.
@@ -67,10 +68,18 @@ Until step 3 is done the map runs in **demo mode** (reports stay in your own bro
 - Community reports start as **unverified**; experts mark them **verified** or **rejected**. Either decision can be undone. Under the review queue experts see a **Verified reports** list with **Undo approval** and a **Rejected reports** list with **Undo reject** (each shows the 50 most recently filed). Undo returns the report to the queue as unverified and clears the expert note. **Deleting for good:** rejected reports also have a **Delete forever** button (in the map's Rejected reports list, and on the review dashboard's Rejected tab, one at a time or **Delete selected forever**). It asks first and can't be undone. The database lets experts delete only reports that are already rejected. Re-run `supabase/members.sql` once to turn this on; until then the button says it couldn't delete.
 - **Spam limit:** anyone can report without signing in, so the database allows 6 reports per hour from one connection and 100 per hour overall (`limit_reports` in `supabase/schema.sql`). Each report stores only a one-way hash of the connection, never the address. Re-run `schema.sql` once to turn this on, then run `members.sql` again (see "Connecting the database").
 - Public coordinates for community reports are rounded to ~1 km (the exact point is visible only to experts).
+- **Reporting on the map:**
+  - **Pin:** "Place a pin on the map" puts an orange **Your sighting** pin, different from the blue search pin. On a phone it scrolls back up to the map first.
+  - **Photo:** a report can include a photo, which is re-saved without its hidden data. If the photo has its location saved, that location places the pin.
+  - **Email:** a report can include an email, so an expert can ask about it.
+  - **Who sees them:** only experts see the photo and the email, never the public map. Both are deleted with the report.
+  - **After sending:** a panel explains what happens next, instead of a browser pop-up.
+  - **Setup:** this needs `supabase/report-extras.sql` to be run once. Until then reports still save, just without the photo and email, and the reporter is told so.
+  - **Spam limit:** photo uploads are capped at 60 per hour across the whole site.
 
 ## Expert review dashboard
 
-`review.html` is where approved experts work through many reports. Open it from the map's **Expert verification** section or from the Members page. Anyone else sees a sign-in message, and the database refuses them the data. No database change is needed.
+`review.html` is where approved experts work through many reports. Open it from the **Review reports (N waiting)** shortcut near the top of the map panel (experts only), the map's **Expert verification** section, or the Members page. The detail panel shows the reporter's photo (or "No photo attached") and an **Email the reporter** link when they left an email. The map opens showing the whole 1 km circle the nearby-records count uses. A note you've typed but not saved is kept in your browser until you save a decision, even through a reload. Anyone else sees a sign-in message, and the database refuses them the data. No database change is needed.
 
 - **Queue:** tabs for To review, Verified and Rejected, with search, a filter by the reporter's guess, and sorting.
 - **Evidence:** a satellite view of the exact spot, public iNaturalist and GBIF records within 1 km, and a warning when another report is within 100 m.

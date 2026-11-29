@@ -81,7 +81,7 @@
 /* Phones: the list fills the screen and a report opens over it */
 @media (max-width: 860px) {
   .rv { padding: 12px 10px 90px; }
-  .rv-main { grid-template-columns: 1fr; }
+  .rv-main { grid-template-columns: minmax(0, 1fr); } /* minmax(0,…) lets long one-line notes shorten with … instead of widening the page */
   .rv-list { max-height: none; min-height: 0; }
   .rv-detail { display: none; }
   .rv-detail.open { display: block; position: fixed; inset: 0; z-index: 1500; border-radius: 0; overflow-y: auto; }
@@ -105,3 +105,8 @@
   .rv-actions { margin: auto -16px 0; padding: 10px 16px; border-radius: 0 0 12px 0; }
   .rv-btn.big { flex: 1 1 140px; padding: 10px; }
 }
+
+/* The reporter's photo in the detail panel */
+.rv-photo { margin: 10px 0; }
+.rv-photo img { display: block; max-width: 100%; max-height: 320px; border-radius: 8px; border: 1px solid #ddd8c8; }
+.rv-muted { color: var(--muted); font-size: 0.9rem; margin: 0; }

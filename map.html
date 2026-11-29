@@ -43,11 +43,25 @@
       <section>
         <h1>Utah Phragmites map</h1>
         <p id="stats" class="muted-line">Loading…</p>
+        <!-- Experts only: a shortcut so reviewing isn't buried at the bottom of this panel. -->
+        <p id="expert-shortcut" class="expert-shortcut" hidden>
+          <strong>Expert:</strong> <a href="review.html">Review reports (<span id="waiting-count">…</span> waiting)</a>
+          · <a href="#expert-section">quick list below</a>
+        </p>
       </section>
 
       <section>
         <h2 class="sub">Report a sighting</h2>
         <p class="small">Not sure it's invasive? Check the <a href="identify.html">identification guide</a> first. Mark "not sure" if in doubt — experts will review. Report plants from public land or your own property only, and don't cut, pull or spray Phragmites yourself. <a href="privacy.html">Full rules</a>.</p>
+        <div id="report-done" class="report-done" role="status" tabindex="-1" hidden>
+          <p><strong>Thank you, your report is saved.</strong></p>
+          <ul>
+            <li>It shows on the map now as a large dot with a dashed ring, at a spot rounded to about 1 km.</li>
+            <li>One of our volunteer experts will check it. When they do, the ring turns solid (verified) or the report is removed.</li>
+            <li>You don't need to do anything else. If the patch is on public land, you can also tell the land manager or your county's weed control office.</li>
+          </ul>
+          <p id="report-extra-note" class="small" hidden></p>
+        </div>
         <button id="pick-btn" class="button small-btn" type="button">Place a pin on the map</button>
         <form id="report-form" hidden>
           <p id="pick-info" class="small"></p>
@@ -66,17 +80,26 @@
           <label>Patch size
             <select name="patch_size" required>
               <option value="single">A few stems</option>
-              <option value="small">Small patch (under 10 m²)</option>
-              <option value="medium">Medium (10–100 m²)</option>
-              <option value="large">Large stand (over 100 m²)</option>
+              <option value="small">Small patch: up to about a parking space (under 10 m²)</option>
+              <option value="medium">Medium: up to about a classroom (10–100 m²)</option>
+              <option value="large">Large stand: bigger than a classroom (over 100 m²)</option>
             </select>
           </label>
           <label>Notes (habitat, color, anything unusual)
             <textarea name="notes" rows="3" maxlength="1000"></textarea>
           </label>
+          <label>Photo (optional)
+            <input type="file" name="photo" accept="image/*">
+          </label>
+          <p class="small">A close-up of the stems, leaves and seed heads helps the experts most. Only our experts see it. Hidden data in the photo is removed before it's sent. If the photo has its location saved, we use it to place your pin.</p>
+          <img id="report-preview" class="report-preview" alt="The photo you chose" hidden>
           <label>Your name (optional)
             <input type="text" name="reporter" maxlength="80" autocomplete="name">
           </label>
+          <label>Email (optional)
+            <input type="email" name="contact" maxlength="200" autocomplete="email">
+          </label>
+          <p class="small">So an expert can ask you about this report, for example for a better photo. Only our experts see it, and it's deleted with the report. Under 13? Leave it blank.</p>
           <!-- Spam trap: real people never fill this in. -->
           <input type="text" name="website" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
           <p class="small">Public maps show locations rounded to about 1 km to protect private land.</p>
@@ -186,6 +209,7 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/lite.umd.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
   <script src="config.js"></script>
   <script src="geocode.js"></script>

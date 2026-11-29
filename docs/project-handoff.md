@@ -143,6 +143,7 @@ NODE_PATH=$HOME/.claude/skills/playwright/node_modules TARGET_URL=http://localho
 | `tests/bug-fixes.check.js` | No doubled map records, photo count follows the chips, footer not covered by the editor bar | 6/6 |
 | `tests/risk-fixes.check.js` | Undo reject, dismiss reports, 100-photo paging, signed photo URLs (against a fake Supabase) | 7/7 |
 | `tests/delete-rejected.check.js` | Delete forever on rejected reports only (map list, review dashboard single and batch), and the request a fake Supabase receives | 13/13 |
+| `tests/feedback-fixes.check.js` | Current page in the menu, invasive count, focus outline colours, footer at the bottom, footer link size, headings and landmarks, filter buttons, phone map tip, legend wording | 18/18 (2026-11-29) |
 
 All five passed on the current `main`.
 
@@ -242,6 +243,19 @@ delete from public.reports where reporter = 'TEST DATA' and notes like 'TEST REP
 - All five tests passed on the Mac, after the `cows` test fix in section 7.
 - Experts can delete rejected reports for good: **Delete forever** in the map's Rejected reports list, and on the review dashboard's Rejected tab (one report, or **Delete selected forever**). It always asks first, can't be undone, and isn't added to the dashboard's Undo. The new `experts delete rejected` rule in `members.sql` allows deleting only reports whose status is `rejected`, and the site's request repeats that condition. **Re-run `members.sql` in Supabase to turn it on.**
 - Added `tests/serve.py` (see section 7).
+
+**11-29 (Mac):**
+- Five AI reviewers (a neighbor, an FLL judge, an ecologist, an accessibility reviewer and a designer) reviewed the live site: [feedback/2026-11-29-reviewers.md](feedback/2026-11-29-reviewers.md).
+- Code fixes from that feedback:
+  - The current page is underlined in the menu.
+  - The home page shows the invasive count (260 of 1,968).
+  - Plainer legend wording for grey dots, and the herd text no longer says the count is what a herd can graze.
+  - A dark focus outline on light backgrounds.
+  - The footer stays at the bottom of short pages, and footer links are taller.
+  - The phone map tip stays clear of the Legend.
+  - Filter buttons use `aria-pressed`, the map page has a `main`, and sub-headings are `h2.sub` (an h2 styled like an h3).
+  - Evidence: [evidence/feedback-fixes.md](evidence/feedback-fixes.md).
+- Still open from that feedback, for the team through Edit page: photos, the Team, Research and Experts sections, a real sighting and herd, and citations. Bigger work: a keyboard and list route to the map records, different shapes for the dot types, and a cited "Does grazing work?" section after checking with an expert.
 
 ## 10. Traps already hit
 

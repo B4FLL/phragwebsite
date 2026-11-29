@@ -36,7 +36,7 @@
     </div>
   </header>
 
-  <div class="map-layout">
+  <main class="map-layout">
     <aside class="panel">
       <p id="mode-banner" class="banner" hidden></p>
 
@@ -46,7 +46,7 @@
       </section>
 
       <section>
-        <h3>Report a sighting</h3>
+        <h2 class="sub">Report a sighting</h2>
         <p class="small">Not sure it's invasive? Check the <a href="identify.html">identification guide</a> first. Mark "not sure" if in doubt — experts will review. Report plants from public land or your own property only, and don't cut, pull or spray Phragmites yourself. <a href="privacy.html">Full rules</a>.</p>
         <button id="pick-btn" class="button small-btn" type="button">Place a pin on the map</button>
         <form id="report-form" hidden>
@@ -92,7 +92,7 @@
         <!-- Each label's words sit in one <span>, so the row's spacing doesn't split up the sentence. -->
         <label class="filter"><input type="checkbox" data-layer="invasive" checked> <span class="dot invasive"></span> <span>Invasive (subsp. <em>australis</em>)</span></label>
         <label class="filter"><input type="checkbox" data-layer="native" checked> <span class="dot native"></span> <span>Native (subsp. <em>americanus</em>)</span></label>
-        <label class="filter"><input type="checkbox" data-layer="unspecified" checked> <span class="dot unspecified"></span> <span>Not identified to subspecies</span></label>
+        <label class="filter"><input type="checkbox" data-layer="unspecified" checked> <span class="dot unspecified"></span> <span>Type unknown (not identified to subspecies)</span></label>
         <label class="filter"><input type="checkbox" data-layer="unsure" checked> <span class="dot unsure"></span> <span>Community report, unsure</span></label>
         <label class="filter"><input type="checkbox" id="show-photos" checked> <span class="dot photo"></span> <span>Neighbor photos (<a href="community.html">see all</a>)</span></label>
         <label class="filter"><input type="checkbox" id="show-herds" checked> <span class="dot herd"></span> <span>Cow herds</span></label>
@@ -105,8 +105,8 @@
       </section>
 
       <section id="herd-panel">
-        <h3>Cow herds</h3>
-        <p class="small">Herds added to this map for our digital herding idea. The number is how many invasive Phragmites records lie within 2 km of the herd, which is roughly what it can graze.</p>
+        <h2 class="sub">Cow herds</h2>
+        <p class="small">Herds added to this map for our digital herding idea. The number is how many invasive Phragmites records lie within 2 km of the herd. It counts sightings, not how much reed the herd could graze.</p>
         <div id="herd-list" class="herd-list">Loading…</div>
         <!-- Only shown to signed-in editors and experts. -->
         <div id="herd-admin" hidden>
@@ -151,7 +151,7 @@
 
       <!-- Only shown to signed-in experts (sign in on the Members page). -->
       <section id="expert-section" hidden>
-        <h3>Expert verification</h3>
+        <h2 class="sub">Expert verification</h2>
         <p class="small"><span id="expert-email"></span> · <a href="login.html">Member page</a></p>
         <p class="small"><a href="review.html"><strong>Open the review dashboard</strong></a> to work through many reports quickly.</p>
         <div id="queue"></div>
@@ -182,7 +182,7 @@
 
       <p id="map-hint" class="map-hint" hidden>Drag to move · two fingers to zoom and twist to rotate</p>
     </div>
-  </div>
+  </main>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"></script>

@@ -6,7 +6,7 @@ Website and Utah tracking map for our FIRST LEGO League innovation project on in
 
 - `index.html` – project story (Problem, Research, Solution, Experts, Team, Sources)
 - `map.html`, `map.js`, `map.css` – Utah map, report form, expert verification
-- `home.js` - the home page's record counts and the small Utah map beside the title, both worked out from the files in `data/`
+- `home.js` - the home page's record counts (total, reported as the invasive kind, and seen in the last 5 years) and the small Utah map beside the title, both worked out from the files in `data/`
 - `404.html` - the "page not found" page. Its `<base href="/phragwebsite/">` line must change if the site moves to another address
 - `social-preview.png` - the picture shown when a link is shared. It is a fixed drawing, so its map dots don't update with the data. The `og:` tags near the top of each public page point to it and use the live address
 - `identify.html` – guide to telling invasive from native Phragmites

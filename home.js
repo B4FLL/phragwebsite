@@ -40,6 +40,9 @@
     const recent = records.filter((r) => r.date && r.date >= cutoff).length;
     document.getElementById("stat-total").textContent = records.length.toLocaleString();
     document.getElementById("stat-recent").textContent = recent.toLocaleString();
+    // Same test as gbifCategory() in map.js: only records named as subsp. australis count as invasive.
+    const invasive = records.filter((r) => /australis (subsp\. |ssp\. )?australis/i.test(r.taxon || "")).length;
+    document.getElementById("stat-invasive").textContent = invasive.toLocaleString();
     // The older of the two download dates, so the page never claims to be newer than its data.
     const fetched = sets.map((s) => s.fetched).sort()[0];
     document.getElementById("stat-date").textContent =

@@ -13,6 +13,7 @@ The site has no automated test suite. Changes are checked by hand or with one-of
 | 2026-11-22 | Risk fixes: reject undo, dismiss reports, show more photos, private photos, report limit, edit conflicts, refresh retry | [evidence/risk-fixes.md](evidence/risk-fixes.md) |
 | 2026-11-22 | Visual polish: one menu, aligned header, slimmer sign-in bar, folded map panel, site icon | [evidence/visual-polish.md](evidence/visual-polish.md) |
 | 2026-11-28 | Experts can delete rejected reports for good (map list and review dashboard) | [evidence/delete-rejected.md](evidence/delete-rejected.md) |
+| 2026-11-29 | Fixes from reviewer feedback: current page in menu, invasive count, focus outline, footer, headings, phone map tip | [evidence/feedback-fixes.md](evidence/feedback-fixes.md) |
 
 Screenshots used by the evidence files are in [testing/](testing/). To add an entry, create `evidence/<fix-name>.md` and add a row above.
 

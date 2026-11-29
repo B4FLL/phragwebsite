@@ -15,7 +15,7 @@
 }
 
 .panel h1 { margin: 0 0 8px; font-size: 1.4rem; }
-.panel h3 { margin: 0 0 10px; font-size: 1.05rem; }
+.panel h3, .panel h2.sub { margin: 0 0 10px; font-size: 1.05rem; }
 /* A thin line and some air between the panel's sections */
 .panel > section + section { margin-top: 24px; padding-top: 22px; border-top: 1px solid #ece8da; }
 .panel label { display: block; margin: 10px 0; font-size: 0.9rem; font-weight: 600; }
@@ -60,6 +60,7 @@
 .search-results button:hover, .search-results button:focus { background: var(--bg-alt); }
 
 .map-hint { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 1100; margin: 0; padding: 8px 14px; border-radius: 999px; background: rgba(31, 61, 43, 0.92); color: #fff; font-size: 0.85rem; white-space: nowrap; pointer-events: none; }
+@media (max-width: 760px) { .map-hint { white-space: normal; text-align: center; width: max-content; max-width: calc(100% - 200px); } } /* stays clear of the Legend button */
 
 /* Map buttons: compass needle, my-location, full screen */
 .map-btn a { font-size: 18px; font-weight: 700; text-decoration: none; display: flex; align-items: center; justify-content: center; cursor: pointer; }

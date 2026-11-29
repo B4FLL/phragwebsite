@@ -29,7 +29,7 @@
       <a class="logo" href="#top">Phragmites Project</a>
       <button class="nav-toggle" aria-expanded="false" aria-controls="site-nav">Menu</button>
       <nav id="site-nav" class="site-nav">
-        <a href="#problem">Project</a>
+        <a href="#problem" aria-current="page">Project</a>
         <a href="map.html">Map</a>
         <a href="community.html">Neighborhood</a>
         <a href="identify.html">Identify</a>
@@ -82,9 +82,10 @@
         <div id="record-stats" class="stats" hidden>
           <dl>
             <div><dt>public records on our map</dt><dd id="stat-total"></dd></div>
+            <div><dt>of them reported as the invasive kind</dt><dd id="stat-invasive"></dd></div>
             <div><dt>of them seen in the last 5 years</dt><dd id="stat-recent"></dd></div>
           </dl>
-          <p class="small-note">From iNaturalist and GBIF, last downloaded <span id="stat-date"></span>. A record is one sighting or specimen, not a count of patches. Not all are the invasive kind, and old ones may be out of date.</p>
+          <p class="small-note">From iNaturalist and GBIF, last downloaded <span id="stat-date"></span>. A record is one sighting or specimen, not a count of patches. Most aren't identified to the native or invasive kind, and old ones may be out of date.</p>
         </div>
       </div>
     </section>

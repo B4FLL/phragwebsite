@@ -149,7 +149,10 @@ a {
   background: var(--bg-alt);
 }
 
-.section h1, .section h2 {
+/* h2.sub is a sub-heading that sits right under the page's h1: an h2 for screen readers, h3 size on screen */
+h2.sub { font-size: 1.17em; margin: 1em 0; }
+
+.section h1, .section h2:where(:not(.sub)) { /* :where keeps the old strength, so page rules like .empty-start h2 still win */
   font-size: 2rem;
   margin-top: 0;
 }
@@ -168,7 +171,7 @@ a {
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
 }
 
-.card h3 {
+.card h3, .card h2.sub {
   margin-top: 0;
 }
 
@@ -259,10 +262,10 @@ a {
 
 /* Privacy page and footer links */
 .prose { max-width: 720px; }
-.prose h3 { margin-top: 1.8em; }
+.prose h3, .prose h2.sub { margin-top: 1.8em; }
 .prose li { margin-bottom: 8px; }
 .muted-block { color: var(--muted); margin-top: -0.5em; }
-.site-footer a { color: #e6efe8; }
+.site-footer a { color: #e6efe8; display: inline-block; padding: 4px 2px; } /* at least 24px tall, easier to tap */
 
 /* Sign-in panel under the header, opened by the menu's account button (signin-bar.js) */
 .signin-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 6px max(44px, calc((100% - var(--max-width)) / 2 + 20px)) 6px max(16px, calc((100% - var(--max-width)) / 2 + 20px));  /* lines up with the logo and page text */ background: var(--tan); color: var(--green-dark); font-size: 0.92rem; position: relative; }
@@ -314,5 +317,15 @@ a {
 /* Keyboard help: a link that skips the menu, and a clear outline on whatever has focus */
 .skip-link { position: absolute; left: 8px; top: -60px; z-index: 5000; padding: 8px 14px; background: #fff; color: var(--green-dark); border-radius: 6px; font-weight: 600; }
 .skip-link:focus { top: 8px; }
-a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px solid var(--tan); outline-offset: 2px; }
+a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px solid var(--green-dark); outline-offset: 2px; }
+/* Dark green is hard to see on the dark parts of the page, so the outline is tan there */
+.site-header :focus-visible, .site-footer :focus-visible, .hero :focus-visible, .cms-bar :focus-visible, .skip-link:focus-visible { outline-color: var(--tan); }
 main:focus { outline: none; }
+
+/* The page you're on is underlined in the menu */
+.site-nav a[aria-current="page"] { color: var(--tan); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
+
+/* Short pages: keep the footer at the bottom of the window instead of halfway up.
+   Not on the map or review pages, which lay out their own full-height screens. */
+body:not(.map-page):not(.review-page) { min-height: 100vh; display: flex; flex-direction: column; }
+body:not(.map-page):not(.review-page) > main { flex: 1 0 auto; }

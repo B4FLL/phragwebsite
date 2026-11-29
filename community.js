@@ -446,9 +446,11 @@ async function renderHidden() {
   }
 }
 
+// Chips show the current choice by colour, and tell screen readers with aria-pressed.
+const press = (btn, on) => { btn.classList.toggle("active", on); btn.setAttribute("aria-pressed", String(on)); };
 $("new-btn").addEventListener("click", () => {
   mode = "new";
-  $("new-btn").classList.add("active"); $("near-btn").classList.remove("active");
+  press($("new-btn"), true); press($("near-btn"), false);
   $("radius").hidden = true;
   $("feed-status").textContent = `${posts.length} photo${posts.length === 1 ? "" : "s"}`;
   renderFeed();
@@ -456,7 +458,7 @@ $("new-btn").addEventListener("click", () => {
 $("radius").addEventListener("change", renderFeed);
 document.querySelectorAll("[data-guess]").forEach((btn) => btn.addEventListener("click", () => {
   guess = btn.dataset.guess;
-  document.querySelectorAll("[data-guess]").forEach((b) => b.classList.toggle("active", b === btn));
+  document.querySelectorAll("[data-guess]").forEach((b) => press(b, b === btn));
   renderFeed();
 }));
 $("near-btn").addEventListener("click", () => {
@@ -465,7 +467,7 @@ $("near-btn").addEventListener("click", () => {
     (pos) => {
       userPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
       mode = "near";
-      $("near-btn").classList.add("active"); $("new-btn").classList.remove("active");
+      press($("near-btn"), true); press($("new-btn"), false);
       $("radius").hidden = false;
       renderFeed();
     },

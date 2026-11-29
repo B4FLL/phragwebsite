@@ -650,7 +650,7 @@ L.Control.Legend = L.Control.extend({
     const items = [
       [{ background: COLORS.invasive }, "Invasive Phragmites"],
       [{ background: COLORS.native }, "Native Phragmites"],
-      [{ background: COLORS.unspecified }, "Not identified to subspecies"],
+      [{ background: COLORS.unspecified }, "Phragmites, type unknown (not identified to subspecies)"],
       [{ background: COLORS.unsure }, "Community report, unsure"],
       [{ background: COLORS.invasive }, "Small dot: public record (iNaturalist, GBIF)", "small"],
       ["verified", "Large dot, solid ring: expert verified"],

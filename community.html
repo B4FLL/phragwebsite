@@ -57,8 +57,8 @@
         <div class="toolbar">
           <button id="share-btn" class="button" type="button" hidden>Share a photo</button>
           <a id="signin-link" class="button" href="login.html" hidden>Sign in to share or comment</a>
-          <button id="near-btn" class="chip" type="button">Near me</button>
-          <button id="new-btn" class="chip active" type="button">Newest</button>
+          <button id="near-btn" class="chip" type="button" aria-pressed="false">Near me</button>
+          <button id="new-btn" class="chip active" type="button" aria-pressed="true">Newest</button>
           <select id="radius" class="chip" aria-label="Only show photos within this distance" hidden>
             <option value="5">Within 5 km</option>
             <option value="25" selected>Within 25 km</option>
@@ -69,10 +69,10 @@
         </div>
 
         <div class="toolbar" role="group" aria-label="Show photos by identification guess">
-          <button class="chip active" type="button" data-guess="all">All</button>
-          <button class="chip" type="button" data-guess="invasive">Looks invasive</button>
-          <button class="chip" type="button" data-guess="native">Looks native</button>
-          <button class="chip" type="button" data-guess="unsure">Not sure</button>
+          <button class="chip active" type="button" data-guess="all" aria-pressed="true">All</button>
+          <button class="chip" type="button" data-guess="invasive" aria-pressed="false">Looks invasive</button>
+          <button class="chip" type="button" data-guess="native" aria-pressed="false">Looks native</button>
+          <button class="chip" type="button" data-guess="unsure" aria-pressed="false">Not sure</button>
         </div>
 
         <!-- Only shown to experts and editors. -->
@@ -82,7 +82,7 @@
         </details>
 
         <form id="post-form" class="composer" hidden>
-          <h3>Share a photo</h3>
+          <h2 class="sub">Share a photo</h2>
           <p class="small rules"><strong>Before you post:</strong> photograph plants from public land or your own property only. Keep people's faces, house numbers and license plates out of the photo (no photos of children), and post only photos you took. Not sure what the plant is? Check the <a href="identify.html">identification guide</a> and choose "Not sure". <a href="privacy.html">Full rules</a>.</p>
           <label>Photo
             <input type="file" name="photo" accept="image/jpeg,image/png,image/webp" required>

@@ -6,8 +6,9 @@
   <!-- GitHub Pages shows this for any missing address, at any folder depth, so links are resolved
        from the site's own folder. If the site ever moves to another address, change this line. -->
   <base href="/phragwebsite/">
-  <title>Page Not Found</title>
+  <title>Page Not Found · Phragmites Project</title>
   <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#1f3d2b">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -39,7 +40,16 @@
   </main>
 
   <footer class="site-footer">
-    <div class="container"><p>&copy; <span id="year"></span> Phragmites Project · FIRST LEGO League · <a href="privacy.html">Privacy &amp; community rules</a></p></div>
+    <div class="container">
+      <p>&copy; <span id="year"></span> Phragmites Project, a FIRST LEGO League team from Utah · <a href="index.html#sources">Sources</a> · <a href="privacy.html">Privacy &amp; community rules</a></p>
+      <p>Phragmites records on our map come from <a href="https://www.inaturalist.org" target="_blank" rel="noopener">iNaturalist</a> and <a href="https://www.gbif.org" target="_blank" rel="noopener">GBIF</a>.</p>
+      <!-- This page loads no database code, so it shows the default addresses below. If an editor
+           changes a social link with Edit page, update the default here and on the other pages too. -->
+      <ul class="social" aria-label="Our social media">
+        <li><a href="https://www.instagram.com/b4.robotics/" target="_blank" rel="noopener">Instagram</a></li>
+        <li><a href="https://www.facebook.com/profile.php?id=61576462875968" target="_blank" rel="noopener">Facebook</a></li>
+      </ul>
+    </div>
   </footer>
 
   <script src="script.js"></script>

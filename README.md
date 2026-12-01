@@ -8,7 +8,7 @@ Website and Utah tracking map for our FIRST LEGO League innovation project on in
 - `map.html`, `map.js`, `map.css` – Utah map, report form, expert verification
 - `home.js` - the home page's record counts (total, reported as the invasive kind, and seen in the last 5 years) and the small Utah map beside the title, both worked out from the files in `data/`
 - `404.html` - the "page not found" page. Its `<base href="/phragwebsite/">` line must change if the site moves to another address
-- `social-preview.png` - the picture shown when a link is shared. It is a fixed drawing, so its map dots don't update with the data. The `og:` tags near the top of each public page point to it and use the live address
+- `social-preview.png` - the picture shown when a link is shared. It is a fixed drawing, so its map dots don't update with the data. The `og:` tags near the top of each public page point to it and use the live address, and so do the `canonical` links. Change both if the site moves
 - `identify.html` – guide to telling invasive from native Phragmites
 - `login.html`, `login.js` – member sign-in (email link)
 - `signin-bar.js` – the **Sign in** button at the end of the menu and the one-line email form it opens (hidden until clicked). It has a **Team or expert sign-in** link to the Members page. For signed-in visitors the button reads **My account** and opens the Members page
@@ -121,7 +121,7 @@ The map shows where our herds are and how they relate to Phragmites.
 ## Experts' photos and social links
 
 - Each card in **Experts We Talked To** has a photo box. Editors add a photo with **Edit page**, same as other photos. Empty boxes are hidden from visitors.
-- The footer has social links (Instagram, Facebook, YouTube, TikTok). Editors press **Edit page**, click a name, and type the https:// address. The team's Instagram and Facebook are built in (taken from https://b4fll.wordpress.com/); an address saved by an editor replaces the built-in one, and saving an empty address removes the link. Links with no address stay hidden. Only https:// addresses are accepted. These links appear on the home, identify, privacy, Neighborhood and Members pages.
+- The footer has social links (Instagram, Facebook, YouTube, TikTok). Editors press **Edit page**, click a name, and type the https:// address. The team's Instagram and Facebook are built in (taken from https://b4fll.wordpress.com/); an address saved by an editor replaces the built-in one, and saving an empty address removes the link. Links with no address stay hidden. Only https:// addresses are accepted. These links appear on the home, identify, privacy, Neighborhood and Members pages. The not-found page (`404.html`) shows only the built-in Instagram and Facebook addresses, so if an editor changes one, change it in `404.html` too.
 
 ## Map extras
 

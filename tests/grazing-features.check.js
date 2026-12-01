@@ -41,7 +41,7 @@ const check = (name, ok, detail = "") => {
     check("Every [n] in the section has a linked source", links.length === 3 && links.every((h) => h.startsWith("https://")) &&
       [...text.matchAll(/\[(\d)\]/g)].every((m) => +m[1] <= links.length), links.length + " sources");
     check("Our journey stays hidden until the team fills it in", !(await shown(page, "#journey")));
-    check("What we've done so far stays hidden with no numbers", !(await shown(page, "#impact")));
+    check("What we've done so far shows the experts-consulted number", await shown(page, "#impact") && (await page.textContent("#impact")).includes("experts consulted"));
     check("No errors on the home page", errors.length === 0, errors.join(" | "));
     if (SHOTS) await page.locator("#grazing").screenshot({ path: `${SHOTS}/grazing-desktop.png` });
     await page.context().close();
@@ -63,7 +63,7 @@ const check = (name, ok, detail = "") => {
       els.map((e) => `${e.querySelector("dd").textContent}:${e.querySelector("dt").textContent}`));
     check("Impact band appears once there is something to count", await shown(page, "#impact"));
     check("It counts reports (not rejected), verified reports and visible photos, and skips zero herds",
-      nums.join("|") === "2:sightings reported on our map|1:sightings checked by an expert|1:photos shared by neighbors", nums.join(" | "));
+      nums.join("|") === "2:sightings reported on our map|1:sightings checked by an expert|1:photos shared by neighbors|3:experts consulted", nums.join(" | "));
     check("No errors with demo data", errors.length === 0, errors.join(" | "));
     if (SHOTS) await page.locator("#impact").screenshot({ path: `${SHOTS}/impact-desktop.png` });
     await page.context().close();

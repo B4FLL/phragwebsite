@@ -448,3 +448,6 @@ body:not(.editing) .journey-step p:empty { display: none; }
   .compare td { border-bottom: 0; padding: 6px 14px; }
   .compare td::before { content: attr(data-label); display: block; font-size: 0.8rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 }
+
+/* Empty optional lines in Experts (the intro note, a missing role) take no space for visitors */
+body:not(.editing) #experts p[data-edit]:empty { display: none; }

@@ -17,6 +17,7 @@ The site has no automated test suite. Changes are checked by hand or with one-of
 | 2026-11-29 | Map fixes from the real-person test: report pin, phone flow, thank-you panel, photo and email on reports, expert shortcut, review notes and zoom | [evidence/map-usability.md](evidence/map-usability.md) |
 | 2026-11-30 | Visual polish from the web designer's review: stats band, Our Solution drawing, calmer Neighborhood, larger map sidebar text, grouped legend, one content width | [evidence/visual-polish.md](evidence/visual-polish.md) |
 | 2026-11-30 | Professionalism pass: page titles and previews, canonical links, one footer with data credits, not-found page, wording | [evidence/professionalism.md](evidence/professionalism.md) |
+| 2026-11-30 | Home page: Does grazing work?, Our journey, What we've done so far | [evidence/grazing-features.md](evidence/grazing-features.md) |
 
 Screenshots used by the evidence files are in [testing/](testing/). To add an entry, create `evidence/<fix-name>.md` and add a row above.
 

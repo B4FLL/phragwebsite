@@ -397,3 +397,54 @@ body:not(.map-page):not(.review-page) > main { flex: 1 0 auto; }
 .id-guide .card { border-top: 5px solid #c0392b; }
 .id-guide .card.id-native { border-top-color: #2a6fb0; }
 .id-guide .card li { margin-bottom: 6px; }
+
+/* "Does grazing work?": three fact cards, the plan as numbered steps, and a comparison table that
+   scrolls sideways on its own (never the page) on narrow phones. */
+#grazing .lead-text { max-width: var(--text-width); font-size: 1.1rem; }
+.grazing-facts .card { border-top: 4px solid var(--tan); }
+.fact-number { margin: 0 0 4px; font-size: 1.6rem; font-weight: 800; line-height: 1.15; color: var(--green-dark); }
+.grazing-sub { margin: 40px 0 12px; font-size: 1.2rem; }
+.grazing-plan { max-width: var(--text-width); padding-left: 1.4em; }
+.grazing-plan li { margin-bottom: 8px; padding-left: 4px; }
+.table-wrap { overflow-x: auto; background: #fff; border-radius: var(--radius); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06); }
+.compare { width: 100%; min-width: 620px; border-collapse: collapse; font-size: 0.95rem; }
+.compare th, .compare td { padding: 12px 14px; text-align: left; vertical-align: top; border-bottom: 1px solid #e7e3d6; }
+.compare thead th { background: var(--green-dark); color: #fff; font-weight: 600; }
+.compare tbody th { color: var(--green-dark); white-space: nowrap; }
+.compare tbody tr:last-child > * { border-bottom: 0; }
+.grazing-sources { margin: 24px 0 0; padding: 0; list-style: none; font-size: 0.85rem; color: var(--muted); }
+.grazing-sources li { margin-bottom: 6px; }
+
+/* "Our journey": a timeline down the left edge. Empty fields are hidden from visitors; filled
+   ones get a short label in front. */
+.journey { list-style: none; margin: 24px 0 0; padding: 0 0 0 26px; border-left: 3px solid var(--tan); max-width: var(--text-width); }
+.journey-step { position: relative; margin-bottom: 28px; }
+.journey-step::before { content: ""; position: absolute; left: -35px; top: 4px; width: 15px; height: 15px; border-radius: 50%; background: var(--green-dark); border: 3px solid var(--bg); }
+.journey-step h3 { margin: 2px 0 6px; }
+.journey-step p { margin: 4px 0; }
+.journey-date { font-size: 0.85rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--green); }
+body:not(.editing) .journey-step p:empty { display: none; }
+.journey-who:not(:empty)::before { content: "Who: "; font-weight: 700; }
+.journey-learned:not(:empty)::before { content: "What we learned: "; font-weight: 700; }
+.journey-changed:not(:empty)::before { content: "What we changed: "; font-weight: 700; }
+
+/* "What we've done so far": a band like the record counts, shown only once one number is filled in */
+.impact-band { background: var(--tint); border-top: 1px solid var(--tint-border); border-bottom: 1px solid var(--tint-border); padding: 44px 0 36px; text-align: center; }
+.impact-band:not(:has(.impact-item:not([hidden]))) { display: none; }
+.impact-band h2 { margin: 0 0 20px; font-size: 1.5rem; color: var(--green-dark); }
+.impact { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px 40px; margin: 0; }
+.impact-item { display: flex; flex-direction: column-reverse; align-items: center; min-width: 140px; }
+.impact-item[hidden] { display: none; }
+.impact dt { color: #4a4639; font-size: 0.95rem; max-width: 12em; }
+.impact dd { margin: 0; font-size: clamp(2rem, 5vw, 2.8rem); font-weight: 800; line-height: 1.1; color: var(--green-dark); font-variant-numeric: tabular-nums; }
+/* On phones each method becomes its own small card instead of a table you'd have to scroll */
+@media (max-width: 600px) {
+  .table-wrap { overflow: visible; background: none; box-shadow: none; }
+  .compare { min-width: 0; }
+  .compare thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .compare tr, .compare tbody th, .compare td { display: block; }
+  .compare tr { background: #fff; border-radius: var(--radius); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06); margin-bottom: 14px; padding: 4px 0; }
+  .compare tbody th { white-space: normal; font-size: 1.05rem; border-bottom: 0; padding-bottom: 2px; }
+  .compare td { border-bottom: 0; padding: 6px 14px; }
+  .compare td::before { content: attr(data-label); display: block; font-size: 0.8rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+}

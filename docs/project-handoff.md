@@ -45,7 +45,7 @@ This is a snapshot from 2026-11-28. Check the code, `git log` and the live site 
 
 | Page | Purpose | Page script |
 |---|---|---|
-| `index.html` | Project story: The Problem, Research, Solution (a three-step section), Experts, Team, Contact Us, Sources | `home.js`, `cms.js` |
+| `index.html` | Project story: The Problem, Research, Solution (a three-step section), Does grazing work?, Experts, Our journey, What we've done so far, Team, Contact Us, Sources | `home.js`, `cms.js` |
 | `map.html` | Utah map of Phragmites records, report form, expert review queue with Rejected and Verified lists, cow herds layer | `map.js`, `map.css` |
 | `review.html` | Expert review dashboard: filters, evidence map, keyboard shortcuts, batch actions with undo, spreadsheet download and upload. Experts only | `review-csv.js`, `review.js`, `review.css` |
 | `community.html` ("Neighborhood") | Photo feed with comments, expert tags, filter chips, reporting and moderation | `community.js`, `community.css` |
@@ -66,7 +66,7 @@ The menu on every page is Project, Map, Neighborhood, Identify, Team, then an ac
   - `getMember()` returns the signed-in user and their roles. It calls the `is_editor` and `is_expert` RPCs with a retry, and falls back to the last good answer cached in `sessionStorage` (`phragRoles`).
   - `photoUrls(bucket, paths)` returns signed URLs that last 1 hour, and falls back to public URLs if signing fails.
 - **`script.js`:** the mobile menu toggle (Escape closes it), the "Skip to content" link and the footer year.
-- **`home.js`:** fills in the home page's record counts and draws its small Utah map from `data/*.json`. Its 5-year cut-off must match `OLD_YEARS` in `map.js`.
+- **`home.js`:** fills in the home page's record counts and draws its small Utah map from `data/*.json`. It also counts reports, expert-verified reports, Neighborhood photos and herds for "What we've done so far" (from the public views, or this browser's data in demo mode). Its 5-year cut-off must match `OLD_YEARS` in `map.js`.
 - **`signin-bar.js`:** the account button at the end of the menu (`.nav-account`) and the sign-in panel under the header.
   - In the HTML the button is a plain "Sign in" link to `login.html`.
   - For signed-out visitors, clicking it opens a one-line email form. The panel starts closed. "Team or expert sign-in" in the panel goes to the Members page.
@@ -146,6 +146,7 @@ NODE_PATH=$HOME/.claude/skills/playwright/node_modules TARGET_URL=http://localho
 | `tests/delete-rejected.check.js` | Delete forever on rejected reports only (map list, review dashboard single and batch), and the request a fake Supabase receives | 13/13 |
 | `tests/feedback-fixes.check.js` | Current page in the menu, invasive count, focus outline colours, footer at the bottom, footer link size, headings and landmarks, filter buttons, phone map tip, legend wording | 18/18 (2026-11-29) |
 | `tests/map-usability.check.js` | Report pin, phone report flow, popups below the search bar, thank-you panel, photo and email on reports (demo and fake database), expert shortcut, kept review notes, review map zoom, review page on a phone | 20/20 (2026-11-29) |
+| `tests/grazing-features.check.js` | Does grazing work? (facts, table, linked sources), Our journey hidden until filled, the impact counts, edit-mode hints, phone layout | 14/14 (2026-11-30) |
 
 All five passed on the current `main`.
 
@@ -269,7 +270,15 @@ delete from public.reports where reporter = 'TEST DATA' and notes like 'TEST REP
   - a review map that shows the whole 1 km circle;
   - a review page that fits a phone.
 - Also from that test, an **optional photo and email on reports**, seen by experts only. **New SQL: `supabase/report-extras.sql`, run after `members.sql`; not yet run.** The privacy page was updated for this, and a coach should re-read it.
-- Still open from that feedback, for the team through Edit page: photos, the Team, Research and Experts sections, a real sighting and herd, and citations. Bigger work: a keyboard and list route to the map records, different shapes for the dot types, and a cited "Does grazing work?" section after checking with an expert.
+- Still open from that feedback, for the team through Edit page: photos, the Team, Research and Experts sections, a real sighting and herd, and citations. Bigger work: a keyboard and list route to the map records, different shapes for the dot types, and a cited "Does grazing work?" section after checking with an expert (done 11-30; an expert should still check it).
+
+**11-30 (Mac):**
+- Four agents ran at once: cow research, visual polish, a professionalism pass, and feature brainstorming. The user approved features through the main session; the agents built none themselves.
+- Visual polish and professionalism: see [evidence/visual-polish.md](evidence/visual-polish.md) and [evidence/professionalism.md](evidence/professionalism.md).
+- Research notes: [research/cow-herds.md](research/cow-herds.md). In short: grazing cut Phragmites by 67% in a Utah study but doesn't kill it, so it is one step before herbicide and replanting. There is no public herd database.
+- New home page sections (approved by the user): **Does grazing work?** (cited facts, the plan, a comparison table), **Our journey** (timeline, hidden until filled with Edit page), and **What we've done so far** (live counts plus three typed-in numbers, each hidden when blank or zero). Evidence: [evidence/grazing-features.md](evidence/grazing-features.md).
+- The user turned down a "try a virtual fence" simulation partway through; it was removed before committing.
+- Questions waiting for the team (from the professionalism pass): the plant height (4 m is about 13 ft, not 15 ft), the team number, FIRST® trademark style, and the download credit name.
 
 ## 10. Traps already hit
 

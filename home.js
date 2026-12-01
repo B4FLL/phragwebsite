@@ -51,3 +51,45 @@
     draw(records);
   }).catch((e) => console.error(e));
 })();
+
+// "What we've done so far": live counts of reports, expert-checked reports, neighborhood photos and
+// herds. Each number shows only when it is above zero. Reads the same public views the map and
+// Neighborhood pages read, so no private data is involved. In demo mode it counts this browser's
+// demo data instead.
+(function () {
+  const band = document.getElementById("impact");
+  if (!band || !window.phrag) return;
+  const { demo, sb } = window.phrag;
+
+  function show(key, n) {
+    const item = band.querySelector(`[data-live="${key}"]`);
+    if (!item || !(n > 0)) return;
+    item.querySelector("dd").textContent = n.toLocaleString();
+    item.hidden = false;
+  }
+
+  if (demo) {
+    const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || "[]"); } catch (e) { return []; } };
+    const reports = read("phragReports").filter((r) => r.status !== "rejected");
+    show("reports", reports.length);
+    show("verified", reports.filter((r) => r.status === "verified").length);
+    show("posts", read("phragPosts").filter((p) => p.status === "visible").length);
+    show("herds", read("phragHerds").length);
+    return;
+  }
+
+  // head: true asks only for the count, not the rows.
+  const count = (table, filter) => {
+    let q = sb.from(table).select("id", { count: "exact", head: true });
+    if (filter) q = filter(q);
+    return q.then(({ count: n, error }) => { if (error) throw error; return n; });
+  };
+  const jobs = [
+    ["reports", count("public_reports")],
+    ["verified", count("public_reports", (q) => q.eq("status", "verified"))],
+    ["posts", count("public_posts")],
+    ["herds", count("cow_herds")],
+  ];
+  // Each count stands alone: one failing (say, a table not set up yet) doesn't hide the others.
+  for (const [key, job] of jobs) job.then((n) => show(key, n)).catch((e) => console.warn(`impact ${key}:`, e.message || e));
+})();

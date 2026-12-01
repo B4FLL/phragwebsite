@@ -673,26 +673,37 @@ L.Control.Legend = L.Control.extend({
     box.addEventListener("toggle", () => { if (box.open) { clearTimeout(hintTimer); $("map-hint").hidden = true; } });
     const title = L.DomUtil.create("summary", "", box);
     title.textContent = "Legend";
-    const list = L.DomUtil.create("ul", "", box);
-    const items = [
-      [{ background: COLORS.invasive }, "Invasive Phragmites"],
-      [{ background: COLORS.native }, "Native Phragmites"],
-      [{ background: COLORS.unspecified }, "Phragmites, type unknown (not identified to subspecies)"],
-      [{ background: COLORS.unsure }, "Community report, unsure"],
-      [{ background: COLORS.invasive }, "Small dot: public record (iNaturalist, GBIF)", "small"],
-      ["verified", "Large dot, solid ring: expert verified"],
-      ["unverified", "Large dot, dashed ring: not yet verified"],
-      ["faded", `Faded: older than ${OLD_YEARS} years`],
-      [{ background: "#6b3fa0" }, "Neighbor photo"],
-      ["herd", "Cow herd", "", "🐄"],
-      ["range", `Grazing range (${RANGE_KM} km)`],
+    // Grouped so the eleven entries are easier to scan: the dot's colour, its size and ring, then the other layers.
+    const body = L.DomUtil.create("div", "legend-body", box);
+    const groups = [
+      ["Colour: which kind", "", [
+        [{ background: COLORS.invasive }, "Invasive Phragmites"],
+        [{ background: COLORS.native }, "Native Phragmites"],
+        [{ background: COLORS.unspecified }, "Phragmites, type unknown (not identified to subspecies)"],
+        [{ background: COLORS.unsure }, "Community report, unsure"],
+      ]],
+      ["Size and ring: where from", "", [
+        [{ background: COLORS.invasive }, "Small dot: public record (iNaturalist, GBIF)", "small"],
+        ["verified", "Large dot, solid ring: expert verified"],
+        ["unverified", "Large dot, dashed ring: not yet verified"],
+        ["faded", `Faded: older than ${OLD_YEARS} years`],
+      ]],
+      ["Also on the map", "legend-row", [
+        [{ background: "#6b3fa0" }, "Neighbor photo"],
+        ["herd", "Cow herd", "", "🐄"],
+        ["range", `Grazing range (${RANGE_KM} km)`],
+      ]],
     ];
-    for (const [look, text, extra, glyph] of items) {
-      const li = L.DomUtil.create("li", "", list);
-      const sw = L.DomUtil.create("span", "sw " + (typeof look === "string" ? look : "") + (extra ? " " + extra : ""), li);
-      if (typeof look === "object") Object.assign(sw.style, look);
-      if (glyph) sw.textContent = glyph;
-      li.append(document.createTextNode(text));
+    for (const [heading, listClass, items] of groups) {
+      L.DomUtil.create("p", "legend-group", body).textContent = heading;
+      const list = L.DomUtil.create("ul", listClass, body);
+      for (const [look, text, extra, glyph] of items) {
+        const li = L.DomUtil.create("li", "", list);
+        const sw = L.DomUtil.create("span", "sw " + (typeof look === "string" ? look : "") + (extra ? " " + extra : ""), li);
+        if (typeof look === "object") Object.assign(sw.style, look);
+        if (glyph) sw.textContent = glyph;
+        li.append(document.createTextNode(text));
+      }
     }
     L.DomEvent.disableClickPropagation(box);
     L.DomEvent.disableScrollPropagation(box);

@@ -15,6 +15,7 @@ The site has no automated test suite. Changes are checked by hand or with one-of
 | 2026-11-28 | Experts can delete rejected reports for good (map list and review dashboard) | [evidence/delete-rejected.md](evidence/delete-rejected.md) |
 | 2026-11-29 | Fixes from reviewer feedback: current page in menu, invasive count, focus outline, footer, headings, phone map tip | [evidence/feedback-fixes.md](evidence/feedback-fixes.md) |
 | 2026-11-29 | Map fixes from the real-person test: report pin, phone flow, thank-you panel, photo and email on reports, expert shortcut, review notes and zoom | [evidence/map-usability.md](evidence/map-usability.md) |
+| 2026-11-30 | Visual polish from the web designer's review: stats band, Our Solution drawing, calmer Neighborhood, larger map sidebar text, grouped legend, one content width | [evidence/visual-polish.md](evidence/visual-polish.md) |
 
 Screenshots used by the evidence files are in [testing/](testing/). To add an entry, create `evidence/<fix-name>.md` and add a row above.
 

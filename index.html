@@ -79,14 +79,18 @@
             <p data-edit="how-3-text">Cows guided by GPS virtual fences would graze the patches that need it.</p>
           </li>
         </ol>
-        <div id="record-stats" class="stats" hidden>
-          <dl>
-            <div><dt>public records on our map</dt><dd id="stat-total"></dd></div>
-            <div><dt>of them reported as the invasive kind</dt><dd id="stat-invasive"></dd></div>
-            <div><dt>of them seen in the last 5 years</dt><dd id="stat-recent"></dd></div>
-          </dl>
-          <p class="small-note">From iNaturalist and GBIF, last downloaded <span id="stat-date"></span>. A record is one sighting or specimen, not a count of patches. Most aren't identified to the native or invasive kind, and old ones may be out of date.</p>
-        </div>
+      </div>
+    </section>
+
+    <!-- Record counts in their own full-width band; home.js fills them in and shows the band. -->
+    <section id="record-stats" class="stats-band" aria-label="Phragmites records on our map" hidden>
+      <div class="container stats">
+        <dl>
+          <div><dt>public records on our map</dt><dd id="stat-total"></dd></div>
+          <div><dt>of them reported as the invasive kind</dt><dd id="stat-invasive"></dd></div>
+          <div><dt>of them seen in the last 5 years</dt><dd id="stat-recent"></dd></div>
+        </dl>
+        <p class="small-note">From iNaturalist and GBIF, last downloaded <span id="stat-date"></span>. A record is one sighting or specimen, not a count of patches. Most aren't identified to the native or invasive kind, and old ones may be out of date.</p>
       </div>
     </section>
 
@@ -132,8 +136,9 @@
       </div>
     </section>
 
-    <section id="solution" class="section">
-      <div class="container">
+    <section id="solution" class="section solution">
+      <div class="container solution-grid">
+        <div class="solution-text">
         <h2 data-edit="solution-heading">Our Solution</h2>
         <p data-edit="solution-text">
           Our idea is digital herding: using cows to graze invasive Phragmites, with GPS and virtual fences guiding a herd to the patches that need it.
@@ -153,6 +158,54 @@
             <p data-edit="solution-3-text" data-hint="How you tested your idea and what you changed. Only write what really happened."></p>
           </article>
         </div>
+        </div>
+        <!-- A drawing of the idea (no photo needed): a collared cow inside a GPS virtual fence around a reed patch. -->
+        <figure class="solution-diagram">
+          <svg viewBox="0 0 400 270" role="img" aria-labelledby="solution-diagram-title">
+            <title id="solution-diagram-title">Sketch of the idea: a phone sets a virtual fence around a Phragmites patch, and a cow wearing a GPS collar grazes inside it.</title>
+            <rect class="sd-fence" x="96" y="34" width="292" height="196" rx="30"/>
+            <text class="sd-label sd-strong" x="242" y="22" text-anchor="middle">Virtual fence (GPS)</text>
+            <g class="sd-reeds">
+              <path d="M262 214V92M272 214V78M281 214V100M291 214V70M300 214V86M310 214V74M319 214V96M329 214V80M338 214V104M348 214V90M357 214V98"/>
+              <path class="sd-leaf" d="M262 160l-12-10M272 150l12-12M281 170l-11-9M291 140l12-12M300 162l-12-10M310 146l12-12M319 172l-12-9M329 152l12-12M338 168l-11-10M348 156l11-11M357 176l-10-10"/>
+              <ellipse class="sd-plume" cx="267" cy="94" rx="5" ry="14" transform="rotate(28 267 94)"/>
+              <ellipse class="sd-plume" cx="277" cy="80" rx="5" ry="14" transform="rotate(28 277 80)"/>
+              <ellipse class="sd-plume" cx="286" cy="102" rx="5" ry="14" transform="rotate(28 286 102)"/>
+              <ellipse class="sd-plume" cx="296" cy="72" rx="5" ry="14" transform="rotate(28 296 72)"/>
+              <ellipse class="sd-plume" cx="305" cy="88" rx="5" ry="14" transform="rotate(28 305 88)"/>
+              <ellipse class="sd-plume" cx="315" cy="76" rx="5" ry="14" transform="rotate(28 315 76)"/>
+              <ellipse class="sd-plume" cx="324" cy="98" rx="5" ry="14" transform="rotate(28 324 98)"/>
+              <ellipse class="sd-plume" cx="334" cy="82" rx="5" ry="14" transform="rotate(28 334 82)"/>
+              <ellipse class="sd-plume" cx="343" cy="106" rx="5" ry="14" transform="rotate(28 343 106)"/>
+              <ellipse class="sd-plume" cx="353" cy="92" rx="5" ry="14" transform="rotate(28 353 92)"/>
+              <ellipse class="sd-plume" cx="362" cy="100" rx="5" ry="14" transform="rotate(28 362 100)"/>
+            </g>
+            <text class="sd-label" x="310" y="250" text-anchor="middle">Phragmites patch</text>
+            <path class="sd-signal" d="M64 150Q125 92 190 164"/>
+            <g class="sd-cow">
+              <path class="sd-line" d="M124 160q-12 8-8 28"/>
+              <path class="sd-leg" d="M136 186v26M148 186v26M182 186v26M194 186v26"/>
+              <rect x="122" y="148" width="82" height="42" rx="16"/>
+              <ellipse class="sd-spot" cx="146" cy="162" rx="11" ry="8"/>
+              <ellipse class="sd-spot" cx="182" cy="176" rx="9" ry="6"/>
+              <ellipse cx="202" cy="128" rx="8" ry="4"/>
+              <rect x="200" y="126" width="32" height="30" rx="12"/>
+              <rect class="sd-muzzle" x="218" y="138" width="20" height="18" rx="8"/>
+              <circle class="sd-spot" cx="213" cy="136" r="2.5"/>
+              <rect class="sd-collar" x="196" y="144" width="8" height="24" rx="3"/>
+              <rect class="sd-gps" x="192" y="164" width="15" height="10" rx="2"/>
+            </g>
+            <text class="sd-label" x="165" y="250" text-anchor="middle">Cow with GPS collar</text>
+            <g class="sd-phone">
+              <rect x="22" y="148" width="40" height="70" rx="7"/>
+              <rect class="sd-screen" x="27" y="156" width="30" height="52" rx="2"/>
+              <rect class="sd-mini-fence" x="31" y="164" width="22" height="28" rx="6"/>
+            </g>
+            <text class="sd-label" x="42" y="238" text-anchor="middle">Phone sets</text>
+            <text class="sd-label" x="42" y="254" text-anchor="middle">the fence</text>
+          </svg>
+          <figcaption>How the idea would work. A sketch, not a tested system.</figcaption>
+        </figure>
       </div>
     </section>
 
@@ -201,7 +254,7 @@
       </div>
     </section>
 
-    <section id="team" class="section alt">
+    <section id="team" class="section alt compact">
       <div class="container">
         <h2 data-edit="team-heading">Our Team</h2>
         <p data-edit="team-text">We're a FIRST LEGO League team from Utah.</p>
@@ -252,7 +305,7 @@
       </div>
     </section>
 
-    <section id="sources" class="section">
+    <section id="sources" class="section compact sources-section">
       <div class="container">
         <h2 data-edit="sources-heading">Sources</h2>
         <!-- Empty entries are hidden from visitors. Fill in a blank one to add a source. -->
@@ -271,7 +324,7 @@
       </div>
     </section>
 
-    <section id="contact" class="section alt">
+    <section id="contact" class="section alt compact">
       <div class="container">
         <h2 data-edit="contact-heading">Contact Us</h2>
         <p data-edit="contact-text">Have a question about our project, or know about Phragmites near you? Send us an email.</p>

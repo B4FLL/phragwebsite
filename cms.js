@@ -3,6 +3,10 @@
 //   <figure data-edit-img="some-key"><img alt=""></figure>   a photo members can replace
 //   <li hidden><a data-edit-url="some-key">Name</a></li>   a link whose web address members can set
 //     (an href in the HTML is the default; with no address the item is hidden from visitors)
+//   <div data-grow="expert" data-grow-label="expert">   a list editors can add boxes to. Its last
+//     child is the template: while editing, "+ Add another expert" copies it with the next number
+//     (keys expert-6-name -> expert-7-name). Added boxes are saved like any other text, and an
+//     added box left blank disappears when editing stops.
 // Everyone sees saved edits. Signed-in editors also get an "Edit page" bar.
 // Text is always written with textContent, never as HTML, so edits can't inject markup.
 (function () {
@@ -10,9 +14,14 @@
   const STORE_KEY = "phragContent";   // demo mode only
   const HISTORY_KEY = "phragContentHistory";   // demo mode only
   const BUCKET = "site-images";
-  const textEls = [...document.querySelectorAll("[data-edit]")];
-  const imgEls = [...document.querySelectorAll("[data-edit-img]")];
-  const urlEls = [...document.querySelectorAll("[data-edit-url]")];
+  // These lists are rebuilt (collect) whenever a box is added or removed.
+  let textEls = [], imgEls = [], urlEls = [];
+  function collect() {
+    textEls = [...document.querySelectorAll("[data-edit]")];
+    imgEls = [...document.querySelectorAll("[data-edit-img]")];
+    urlEls = [...document.querySelectorAll("[data-edit-url]")];
+  }
+  collect();
   if (!textEls.length && !imgEls.length && !urlEls.length) return;
 
   const original = {};      // key -> last saved value (text, or JSON string for photos)
@@ -89,12 +98,104 @@
       .forEach((s, i, all) => { if (all.length > 1) s.classList.toggle("alt", i % 2 === 1); });
   }
 
+  // ---------- Lists that can grow ----------
+  const MAX_ITEMS = 40; // most boxes one list can hold
+  const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const KEY_ATTRS = ["data-edit", "data-edit-img", "data-edit-url"];
+  const groups = [...document.querySelectorAll("[data-grow]")].map((box) => ({
+    box,
+    prefix: box.dataset.grow,
+    label: box.dataset.growLabel || "box",
+    re: new RegExp("^" + escapeRe(box.dataset.grow) + "-(\\d+)(?:-|$)"),
+  }));
+  const itemsOf = (g) => [...g.box.children];
+  // The highest number any box in the list already uses (expert-6-name -> 6).
+  function highest(g) {
+    let top = 0;
+    for (const item of itemsOf(g)) {
+      for (const el of [item, ...item.querySelectorAll("*")]) {
+        for (const a of KEY_ATTRS) {
+          const m = el.hasAttribute(a) && g.re.exec(el.getAttribute(a));
+          if (m) top = Math.max(top, Number(m[1]));
+        }
+      }
+    }
+    return top;
+  }
+  const isBlank = (item) =>
+    ![item, ...item.querySelectorAll("[data-edit]")].some((e) => e.matches("[data-edit]") && e.textContent.trim()) &&
+    !item.querySelector(".slot.has-image");
+
+  // Adds one blank box at the end of a list, copied from its last box. Returns it, or null at the limit.
+  function addItem(g) {
+    const items = itemsOf(g);
+    if (!items.length || items.length >= MAX_ITEMS) return null;
+    const n = highest(g) + 1;
+    const keyRe = new RegExp("^" + escapeRe(g.prefix) + "-\\d+");
+    const item = items[items.length - 1].cloneNode(true);
+    for (const el of [item, ...item.querySelectorAll("*")]) {
+      for (const a of KEY_ATTRS) if (el.hasAttribute(a)) el.setAttribute(a, el.getAttribute(a).replace(keyRe, g.prefix + "-" + n));
+      if (el.hasAttribute("data-edit")) {
+        el.textContent = "";
+        el.removeAttribute("contenteditable");
+        // A prompt for editors, from the column heading when there is one (the comparison table).
+        if (!el.dataset.hint && el.dataset.label) el.dataset.hint = el.dataset.label;
+        if (!el.dataset.hint && el.matches("th")) el.dataset.hint = "Name";
+      }
+      if (el.hasAttribute("data-edit-img")) {
+        el.classList.remove("has-image");
+        const img = el.querySelector("img");
+        if (img) { img.removeAttribute("src"); img.alt = ""; }
+        el.querySelectorAll(".slot-remove").forEach((x) => x.remove());
+        el.removeAttribute("tabindex");
+        if (el.dataset.alt) el.dataset.alt = el.dataset.alt.replace(/\d+$/, String(n));
+      }
+    }
+    item.removeAttribute("hidden");
+    item.dataset.grown = "1";
+    // A blank box stays hidden from visitors, like the ready-made blank ones.
+    if (!item.matches("[data-edit]")) item.setAttribute("data-optional", "");
+    g.box.appendChild(item);
+    collect();
+    // The box itself counts too: a source or bullet is a single <li data-edit>.
+    for (const el of [item, ...item.querySelectorAll("[data-edit]")]) if (el.matches("[data-edit]")) original[el.dataset.edit] = "";
+    for (const fig of item.querySelectorAll("[data-edit-img]")) original[fig.dataset.editImg] = "";
+    wire();
+    return item;
+  }
+
+  // Makes sure a list has a box for every saved number (a saved expert-8-name needs box 8 to show in).
+  function growTo(content) {
+    for (const g of groups) {
+      let top = 0;
+      for (const key of Object.keys(content)) {
+        const m = g.re.exec(key);
+        if (m) top = Math.max(top, Number(m[1]));
+      }
+      while (highest(g) < top && addItem(g)) { /* keep adding */ }
+    }
+  }
+
+  // Once editing has stopped, boxes added this session that are still blank at the end of a list go away.
+  function pruneGrown() {
+    if (editing) return;
+    let removed = false;
+    for (const g of groups) {
+      for (let last = itemsOf(g).pop(); last && last.dataset.grown && isBlank(last); last = itemsOf(g).pop()) {
+        last.remove();
+        removed = true;
+      }
+    }
+    if (removed) collect();
+  }
+
   function apply(content) {
     for (const el of textEls) {
       const key = el.dataset.edit;
       el.textContent = key in content ? content[key] : norm(el.textContent);
       original[key] = el.textContent;
     }
+    pruneGrown();
     for (const fig of imgEls) {
       const key = fig.dataset.editImg;
       original[key] = content[key] || "";
@@ -264,11 +365,11 @@
     }
   }
 
-  function startEditing() {
-    editing = true;
-    document.body.classList.add("editing");
-    for (const el of textEls) { el.contentEditable = "true"; el.spellcheck = true; }
-    for (const fig of imgEls) {
+  // Turns the editing controls on for everything inside `root` (the whole page, or one new box).
+  function makeEditable(root) {
+    for (const el of root.querySelectorAll("[data-edit]")) { el.contentEditable = "true"; el.spellcheck = true; }
+    if (root.matches("[data-edit]")) { root.contentEditable = "true"; root.spellcheck = true; }
+    for (const fig of root.querySelectorAll("[data-edit-img]")) {
       if (!fig.querySelector(".slot-remove")) {
         const x = document.createElement("button");
         x.type = "button"; x.className = "slot-remove"; x.textContent = "Remove photo";
@@ -277,11 +378,32 @@
       }
       fig.tabIndex = 0;
     }
-    for (const a of urlEls) { a.tabIndex = 0; a.title = "Click to set the web address"; }
+    for (const a of root.querySelectorAll("[data-edit-url]")) { a.tabIndex = 0; a.title = "Click to set the web address"; }
+  }
+
+  function startEditing() {
+    editing = true;
+    document.body.classList.add("editing");
+    makeEditable(document.body);
     hideEmpty();
-    status.textContent = "Click any dashed text to edit it, a photo box to add a photo, or a social link name to set its address.";
+    status.textContent = "Click any dashed text to edit it, a photo box to add a photo, or a social link name to set its address. Use the + Add another buttons for more boxes.";
     setBar();
     window.addEventListener("beforeunload", warnUnsaved);
+  }
+
+  // "+ Add another ..." under each list that can grow. Shown only while editing (styles.css).
+  for (const g of groups) {
+    const btn = mk(`+ Add another ${g.label}`, "cms-add", () => {
+      const item = addItem(g);
+      if (!item) { status.textContent = `This list is full (${MAX_ITEMS} boxes at most).`; return; }
+      makeEditable(item);
+      hideEmpty();
+      status.textContent = `New ${g.label} box added. Fill it in, then press Save changes. A box left blank disappears.`;
+      item.scrollIntoView({ block: "nearest" });
+      const first = item.matches("[data-edit]") ? item : item.querySelector("[data-edit]");
+      if (first) first.focus();
+    });
+    (g.box.closest("table") || g.box).after(btn);
   }
 
   function stopEditing() {
@@ -383,11 +505,23 @@
     status.textContent = "Photo removed. Press Save changes to publish.";
   }
 
-  for (const fig of imgEls) {
-    fig.addEventListener("click", () => { if (editing) pickPhoto(fig); });
-    fig.addEventListener("keydown", (e) => {
-      if (editing && e.target === fig && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pickPhoto(fig); }
-    });
+  // Wires a photo box or link the first time it's seen (boxes added later are wired too).
+  const wired = new WeakSet();
+  function wire() {
+    for (const fig of imgEls) {
+      if (wired.has(fig)) continue;
+      wired.add(fig);
+      fig.addEventListener("click", () => { if (editing) pickPhoto(fig); });
+      fig.addEventListener("keydown", (e) => {
+        if (editing && e.target === fig && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pickPhoto(fig); }
+      });
+    }
+    for (const a of urlEls) {
+      if (wired.has(a)) continue;
+      wired.add(a);
+      a.addEventListener("click", (e) => { if (editing) { e.preventDefault(); editLink(a); } });
+      a.addEventListener("keydown", (e) => { if (editing && e.key === "Enter") { e.preventDefault(); editLink(a); } });
+    }
   }
 
   // Links: while editing, clicking one asks for its web address instead of following it.
@@ -402,10 +536,7 @@
     if (url) a.href = url; else a.removeAttribute("href");
     status.textContent = "Press Save changes to publish the link.";
   }
-  for (const a of urlEls) {
-    a.addEventListener("click", (e) => { if (editing) { e.preventDefault(); editLink(a); } });
-    a.addEventListener("keydown", (e) => { if (editing && e.key === "Enter") { e.preventDefault(); editLink(a); } });
-  }
+  wire();
 
   // Keep every text slot to plain text on one paragraph.
   document.addEventListener("keydown", (e) => {
@@ -426,6 +557,7 @@
   (async function init() {
     let content = {};
     try { content = await readContent(); } catch (e) { console.error(e); }
+    growTo(content);
     apply(content);
     try {
       const member = await getMember();

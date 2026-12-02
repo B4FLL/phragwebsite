@@ -451,3 +451,8 @@ body:not(.editing) .journey-step p:empty { display: none; }
 
 /* Empty optional lines in Experts (the intro note, a missing role) take no space for visitors */
 body:not(.editing) #experts p[data-edit]:empty { display: none; }
+
+/* "+ Add another ..." buttons under lists editors can add boxes to (cms.js) */
+.cms-add { display: none; }
+.editing .cms-add { display: block; margin: 14px 0 0; padding: 10px 16px; border: 2px dashed var(--tan); border-radius: var(--radius); background: #fff; color: var(--green-dark); font: inherit; font-weight: 600; cursor: pointer; }
+.editing .cms-add:hover { background: #fff7e6; }

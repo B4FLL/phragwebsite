@@ -74,6 +74,7 @@ The menu on every page is Project, Map, Neighborhood, Identify, Team, then an ac
 - **`cms.js`:** in-page editing for editors.
   - Any element with `data-edit="key"` (text), `data-edit-img="key"` (photo slot) or `data-edit-url="key"` (a footer social link) can be edited and is saved to the `site_content` table. The text written in the HTML is only the default; a saved value overrides it.
   - Blocks marked `data-optional` (cards or whole sections) stay hidden from visitors until they hold text other than an `h2`, or a photo. `data-hint` is the grey prompt editors see in a blank item. `cms.js` also keeps the visible section backgrounds alternating.
+  - Containers marked `data-grow="prefix"` can grow. Their last child is the template: **+ Add another** copies it with the next number (`expert-7-name`), saves it like any text, and removes it again if it's left blank when editing stops (`pruneGrown`). `growTo` rebuilds the boxes up to the highest saved number on load. Limit: 40 boxes per list. Photo boxes inside a copied box get their own keys (`expert-7-photo`).
   - Every save is logged to `site_content_history`, which powers "Previous versions" and Restore.
   - Before saving, it checks the `updated_at` stamps and asks before overwriting another editor's newer change.
   - The bottom editor bar pads `body` (with a ResizeObserver) so the bar never covers the footer.

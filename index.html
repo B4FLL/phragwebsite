@@ -129,7 +129,7 @@
         <h2 data-edit="research-heading">Our Research</h2>
         <p data-edit="research-text" data-hint="Write what you learned: where Phragmites grows near you, how it is controlled today, and the problems with those methods."></p>
         <figure class="slot" data-edit-img="research-photo" data-alt="Our research"><img alt=""></figure>
-        <ul class="checklist">
+        <ul class="checklist" data-grow="research-point" data-grow-label="bullet">
           <li data-edit="research-point-1" data-hint="Where we observed Phragmites" hidden></li>
           <li data-edit="research-point-2" data-hint="A control method we studied" hidden></li>
           <li data-edit="research-point-3" data-hint="A gap we found in existing solutions" hidden></li>
@@ -238,7 +238,7 @@
         </div>
 
         <h3 class="grazing-sub" data-edit="grazing-plan-heading">Where grazing fits in a plan</h3>
-        <ol class="grazing-plan">
+        <ol class="grazing-plan" data-grow="grazing-plan" data-grow-label="step">
           <li data-edit="grazing-plan-1">Lower the water by about May 1 so cattle can reach the reed.</li>
           <li data-edit="grazing-plan-2">Graze from May, once the reed is 2–3 feet tall. If herbicide comes next, take the cows off by mid-July to early August so the reed regrows. [1]</li>
           <li data-edit="grazing-plan-3">Spray herbicide on the regrowth in the fall. [1]</li>
@@ -251,7 +251,7 @@
             <thead>
               <tr><th scope="col">Method</th><th scope="col">What it does</th><th scope="col">Cost</th><th scope="col">Watch out for</th></tr>
             </thead>
-            <tbody>
+            <tbody data-grow="compare" data-grow-label="method row">
               <tr>
                 <th scope="row" data-edit="compare-1-method">Herbicide in the fall</th>
                 <td data-label="What it does" data-edit="compare-1-does">The most effective single method for killing it [1]</td>
@@ -295,7 +295,7 @@
         <h2 data-edit="experts-heading">Experts We Talked To</h2>
         <p data-edit="experts-text" data-hint="A short note about the experts below (optional)"></p>
         <!-- Cards with empty text are hidden from visitors. To add an expert, fill in a blank card. -->
-        <div class="cards">
+        <div class="cards" data-grow="expert" data-grow-label="expert">
           <article class="card" data-optional>
             <figure class="slot expert-photo" data-edit-img="expert-1-photo" data-alt="Photo of expert 1"><img alt=""></figure>
             <h3 data-edit="expert-1-name" data-hint="Expert name">Virtual fence trackers</h3>
@@ -342,7 +342,7 @@
       <div class="container">
         <h2 data-edit="journey-heading">Our journey</h2>
         <p data-edit="journey-text" data-hint="One or two sentences: how the idea started and how it changed."></p>
-        <ol class="journey">
+        <ol class="journey" data-grow="journey" data-grow-label="journey step">
           <li class="journey-step" data-optional hidden>
             <p class="journey-date" data-edit="journey-1-date" data-hint="When (for example: September 2026)"></p>
             <h3 data-edit="journey-1-title" data-hint="What we did (for example: Picked our problem)"></h3>
@@ -413,7 +413,7 @@
         <p data-edit="team-text">We're a FIRST LEGO League team from Utah.</p>
         <figure class="slot" data-edit-img="team-photo" data-alt="Our team"><img alt=""></figure>
         <!-- Cards with empty text are hidden from visitors. To add a member, fill in a blank card. -->
-        <div class="cards">
+        <div class="cards" data-grow="member" data-grow-label="team member">
           <article class="card" data-optional hidden>
             <h3 data-edit="member-1-name"></h3>
             <p class="muted" data-edit="member-1-role"></p>
@@ -462,7 +462,7 @@
       <div class="container">
         <h2 data-edit="sources-heading">Sources</h2>
         <!-- Empty entries are hidden from visitors. Fill in a blank one to add a source. -->
-        <ol class="sources">
+        <ol class="sources" data-grow="source" data-grow-label="source">
           <li data-edit="source-1" data-hint="Source title, author or organization, link, date accessed" hidden></li>
           <li data-edit="source-2">iNaturalist observations, inaturalist.org (Utah, Phragmites australis), accessed via the iNaturalist API</li>
           <li data-edit="source-3">GBIF.org occurrence records (Phragmites australis, Utah), gbif.org</li>

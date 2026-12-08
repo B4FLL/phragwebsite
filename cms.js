@@ -382,6 +382,14 @@
   }
 
   function startEditing() {
+    // A translated page shows Google's words, not the English text, so saving would overwrite
+    // the English with the translation. Editing happens in English only (translate.js).
+    const tr = window.phragTranslate;
+    if (tr && tr.active()) {
+      status.textContent = "Switch the language back to English to edit the page. ";
+      status.appendChild(mk("Switch to English", "cms-primary", () => tr.reset()));
+      return;
+    }
     editing = true;
     document.body.classList.add("editing");
     makeEditable(document.body);

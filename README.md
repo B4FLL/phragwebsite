@@ -145,14 +145,14 @@ GitHub switches scheduled jobs off after 60 days with no activity in the reposit
 
 ## Languages
 
-The menu has a language picker (English, Spanish, Tamil, Telugu, Hindi, Mandarin, Arabic, Hebrew, Russian and most European languages). Picking one translates everything on the page with Google Translate: the text in the HTML, the text editors saved with **Edit page**, and the map, Neighborhood and review screens. The choice is remembered in a cookie (`googtrans`), so it stays on as visitors move between pages. Picking **English** switches it off.
+The menu has a language button (a globe and the current language). It opens a card with a search box and every language, each written in its own script with the English name under it: English, Spanish, Tamil, Telugu, Hindi, Mandarin, Arabic, Hebrew, Russian and most European languages. Typing filters the list, Enter picks the first match, the arrow keys move through it, and Escape or a click elsewhere closes it. Picking one translates everything on the page with Google Translate: the text in the HTML, the text editors saved with **Edit page**, and the map, Neighborhood and review screens. The choice is remembered in a cookie (`googtrans`), so it stays on as visitors move between pages. Picking **English** switches it off.
 
 - Translations are automatic, so the wording can be imperfect. There is nothing to translate by hand, and new edits are translated as soon as they are saved.
 - **Editing happens in English only.** While another language is on, **Edit page** shows a **Switch to English** button instead of starting to edit, because saving would otherwise store Google's translation in place of the English text.
 - Arabic and Hebrew turn the page right-to-left; the maps and the editor bar stay left-to-right.
 - In English the site never contacts Google. Only visitors who pick another language load Google's script, and the privacy page says so.
 - Words that must stay as they are (the scientific names in italics, the site name, the contact email) are marked `translate="no"` in the HTML. Do the same for any new ones.
-- **Adding or removing a language:** edit the `LANGS` list at the top of `translate.js` (Google's language codes; Hebrew is `iw`).
+- **Adding or removing a language:** edit the `LANGS` list at the top of `translate.js`: Google's language code (Hebrew is `iw`), the name in that language, and the English name.
 - Google no longer officially offers this widget to new websites. It still works, but it could stop one day; if it does, the picker still shows and pages stay in English.
 
 ## Privacy page

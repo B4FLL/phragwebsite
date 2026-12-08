@@ -10,43 +10,44 @@
 // While a translation is on, cms.js refuses to start editing (window.phragTranslate.active()),
 // because the translated words would otherwise be saved as the English text.
 //
-// To add or remove a language, edit LANGS. Codes are Google's (Hebrew is "iw", not "he").
+// To add or remove a language, edit LANGS: [Google's code, name in that language, English name].
+// Codes are Google's (Hebrew is "iw", not "he").
 // Load after script.js on every page. Doesn't need auth.js.
 (function () {
   const LANGS = [
-    ["en", "English"],
-    ["es", "Español"],
-    ["ta", "தமிழ்"],
-    ["te", "తెలుగు"],
-    ["hi", "हिन्दी"],
-    ["zh-CN", "中文 (简体)"],
-    ["ar", "العربية"],
-    ["iw", "עברית"],
-    ["ru", "Русский"],
-    ["fr", "Français"],
-    ["de", "Deutsch"],
-    ["it", "Italiano"],
-    ["pt", "Português"],
-    ["nl", "Nederlands"],
-    ["pl", "Polski"],
-    ["uk", "Українська"],
-    ["el", "Ελληνικά"],
-    ["sv", "Svenska"],
-    ["no", "Norsk"],
-    ["da", "Dansk"],
-    ["fi", "Suomi"],
-    ["ro", "Română"],
-    ["cs", "Čeština"],
-    ["sk", "Slovenčina"],
-    ["hu", "Magyar"],
-    ["bg", "Български"],
-    ["hr", "Hrvatski"],
-    ["sr", "Српски"],
-    ["sl", "Slovenščina"],
-    ["lt", "Lietuvių"],
-    ["lv", "Latviešu"],
-    ["et", "Eesti"],
-    ["ga", "Gaeilge"],
+    ["en", "English", "English"],
+    ["es", "Español", "Spanish"],
+    ["ta", "தமிழ்", "Tamil"],
+    ["te", "తెలుగు", "Telugu"],
+    ["hi", "हिन्दी", "Hindi"],
+    ["zh-CN", "中文 (简体)", "Chinese (Mandarin)"],
+    ["ar", "العربية", "Arabic"],
+    ["iw", "עברית", "Hebrew"],
+    ["ru", "Русский", "Russian"],
+    ["fr", "Français", "French"],
+    ["de", "Deutsch", "German"],
+    ["it", "Italiano", "Italian"],
+    ["pt", "Português", "Portuguese"],
+    ["nl", "Nederlands", "Dutch"],
+    ["pl", "Polski", "Polish"],
+    ["uk", "Українська", "Ukrainian"],
+    ["el", "Ελληνικά", "Greek"],
+    ["sv", "Svenska", "Swedish"],
+    ["no", "Norsk", "Norwegian"],
+    ["da", "Dansk", "Danish"],
+    ["fi", "Suomi", "Finnish"],
+    ["ro", "Română", "Romanian"],
+    ["cs", "Čeština", "Czech"],
+    ["sk", "Slovenčina", "Slovak"],
+    ["hu", "Magyar", "Hungarian"],
+    ["bg", "Български", "Bulgarian"],
+    ["hr", "Hrvatski", "Croatian"],
+    ["sr", "Српски", "Serbian"],
+    ["sl", "Slovenščina", "Slovenian"],
+    ["lt", "Lietuvių", "Lithuanian"],
+    ["lv", "Latviešu", "Latvian"],
+    ["et", "Eesti", "Estonian"],
+    ["ga", "Gaeilge", "Irish"],
   ];
   const RTL = ["ar", "iw"];
   const codes = LANGS.map((l) => l[0]);
@@ -76,22 +77,112 @@
   const lang = current();
   window.phragTranslate = { active: () => lang !== "en", reset: () => choose("en") };
 
-  // The picker, at the end of the menu (before the Sign in button).
+  // The picker, at the end of the menu (before the Sign in button): a button showing the current
+  // language that opens a card with a search box and every language, in its own name and English.
+  const ICON_GLOBE = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9M12 3c-2.5 2.6-3.8 5.6-3.8 9s1.3 6.4 3.8 9"/></svg>';
+  const ICON_CHEVRON = '<svg class="lang-chev" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
+  const htmlLang = (code) => (code === "iw" ? "he" : code);
   const nav = document.querySelector(".site-nav");
   if (nav) {
-    const select = document.createElement("select");
-    select.className = "nav-lang notranslate";
-    select.setAttribute("translate", "no");
-    select.setAttribute("aria-label", "Language");
-    select.title = "Language";
-    for (const [code, name] of LANGS) {
-      const o = document.createElement("option");
-      o.value = code; o.textContent = name; o.lang = code === "iw" ? "he" : code;
-      select.appendChild(o);
+    const wrap = document.createElement("div");
+    wrap.className = "lang-menu notranslate";
+    wrap.setAttribute("translate", "no");
+
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "lang-toggle";
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.setAttribute("aria-controls", "lang-panel");
+    toggle.title = "Translate this site";
+    const label = document.createElement("span");
+    label.className = "lang-label";
+    label.textContent = LANGS.find((l) => l[0] === lang)[1];
+    label.lang = htmlLang(lang);
+    toggle.innerHTML = ICON_GLOBE;
+    toggle.append(label);
+    toggle.insertAdjacentHTML("beforeend", ICON_CHEVRON);
+    toggle.setAttribute("aria-label", "Language: " + LANGS.find((l) => l[0] === lang)[2]);
+
+    const panel = document.createElement("div");
+    panel.id = "lang-panel";
+    panel.className = "lang-panel";
+    panel.hidden = true;
+    panel.setAttribute("role", "dialog");
+    panel.setAttribute("aria-label", "Choose a language");
+    const search = document.createElement("input");
+    search.type = "search";
+    search.className = "lang-search";
+    search.placeholder = "Search languages";
+    search.setAttribute("aria-label", "Search languages");
+    search.autocomplete = "off";
+    search.dir = "auto";
+    const list = document.createElement("ul");
+    list.className = "lang-list";
+    const empty = document.createElement("p");
+    empty.className = "lang-empty";
+    empty.textContent = "No language found.";
+    empty.hidden = true;
+    const note = document.createElement("p");
+    note.className = "lang-note";
+    note.textContent = "Translated automatically by Google, so wording may not be perfect.";
+    note.dir = empty.dir = "auto";   // English sentences, even on a right-to-left page
+
+    const items = LANGS.map(([code, native, english]) => {
+      const li = document.createElement("li");
+      const b = document.createElement("button");
+      b.type = "button";
+      b.dataset.lang = code;
+      if (code === lang) b.setAttribute("aria-current", "true");
+      const n = document.createElement("span");
+      n.className = "lang-native"; n.textContent = native; n.lang = htmlLang(code);
+      const e = document.createElement("span");
+      e.className = "lang-en"; e.textContent = english;
+      b.append(n, e);
+      b.addEventListener("click", () => choose(code));
+      li.appendChild(b);
+      list.appendChild(li);
+      return { li, b, text: (native + " " + english + " " + code).toLowerCase() };
+    });
+
+    const visible = () => items.filter((i) => !i.li.hidden).map((i) => i.b);
+    search.addEventListener("input", () => {
+      const q = search.value.trim().toLowerCase();
+      for (const i of items) i.li.hidden = !!q && !i.text.includes(q);
+      empty.hidden = visible().length > 0;
+    });
+
+    function open() {
+      panel.hidden = false;
+      toggle.setAttribute("aria-expanded", "true");
+      search.value = "";
+      search.dispatchEvent(new Event("input"));
+      // On a phone the menu is a column, so the card opens in place; don't pop the keyboard up.
+      if (window.matchMedia("(min-width: 941px)").matches) search.focus();
+      else (items.find((i) => i.b.hasAttribute("aria-current")) || items[0]).b.focus();
     }
-    select.value = lang;
-    select.addEventListener("change", () => choose(select.value));
-    nav.insertBefore(select, nav.querySelector(".nav-account"));
+    function close(focusToggle) {
+      if (panel.hidden) return;
+      panel.hidden = true;
+      toggle.setAttribute("aria-expanded", "false");
+      if (focusToggle) toggle.focus();
+    }
+    toggle.addEventListener("click", () => (panel.hidden ? open() : close(false)));
+    document.addEventListener("click", (e) => { if (!wrap.contains(e.target)) close(false); });
+
+    // Keyboard: Enter in the search picks the first match, arrows move through the list,
+    // Escape closes the card (and only the card, not the phone menu around it).
+    panel.addEventListener("keydown", (e) => {
+      const btns = visible();
+      const at = btns.indexOf(document.activeElement);
+      if (e.key === "Escape") { e.stopPropagation(); close(true); }
+      else if (e.key === "Enter" && e.target === search && btns.length) { e.preventDefault(); btns[0].click(); }
+      else if (e.key === "ArrowDown" && btns.length) { e.preventDefault(); btns[Math.min(at + 1, btns.length - 1)].focus(); }
+      else if (e.key === "ArrowUp" && btns.length) { e.preventDefault(); if (at <= 0) search.focus(); else btns[at - 1].focus(); }
+    });
+
+    panel.append(search, list, empty, note);
+    wrap.append(toggle, panel);
+    nav.insertBefore(wrap, nav.querySelector(".nav-account"));
   }
 
   if (lang === "en") return;

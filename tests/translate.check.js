@@ -42,8 +42,22 @@ const waitTranslated = (page, sel = "h1", english = "Taking on invasive Phragmit
     page.on("request", (r) => { if (/translate\.google|translate\.googleapis/.test(r.url())) google.push(r.url()); });
     await page.goto(URL + "/index.html", { waitUntil: "load" });
     await page.waitForTimeout(1500);
-    const n = await page.locator(".site-nav select.nav-lang option").count();
+    const n = await page.locator(".site-nav .lang-list button").count();
     ok("English: picker has 33 choices", n === 33, `found ${n}`);
+    ok("English: button reads English, card closed", (await page.locator(".lang-toggle .lang-label").innerText()) === "English" && await page.locator("#lang-panel").isHidden());
+    await page.click(".lang-toggle");
+    ok("English: button opens the card with the search box focused", await page.locator("#lang-panel").isVisible() && await page.evaluate(() => document.activeElement.classList.contains("lang-search")));
+    await page.keyboard.type("tamil");
+    const shown = await page.locator(".lang-list li:not([hidden]) button").allInnerTexts();
+    ok("English: search 'tamil' leaves only Tamil", shown.length === 1 && shown[0].includes("தமிழ்"), JSON.stringify(shown));
+    await page.screenshot({ path: `${SP}/translate-picker-search.png` });
+    await page.keyboard.press("Escape");
+    ok("English: Escape closes the card", await page.locator("#lang-panel").isHidden());
+    await page.click(".lang-toggle");
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: `${SP}/translate-picker-open.png` });
+    await page.mouse.click(400, 600);
+    ok("English: clicking elsewhere closes the card", await page.locator("#lang-panel").isHidden());
     ok("English: no request to Google", google.length === 0, google[0] || "");
     ok("English: editor-saved text shown", (await page.locator('[data-edit="hero-lead"]').innerText()).includes(EDITED));
     await ctx.close();
@@ -62,7 +76,7 @@ const waitTranslated = (page, sel = "h1", english = "Taking on invasive Phragmit
     const lead = await page.locator('[data-edit="hero-lead"]').innerText();
     ok("Spanish: page heading translated", title !== "Taking on invasive Phragmites", title);
     ok("Spanish: editor-saved text translated", !lead.includes(EDITED) && lead.trim().length > 0, lead);
-    ok("Spanish: picker shows Español", (await page.locator("select.nav-lang").inputValue()) === "es");
+    ok("Spanish: button shows Español and it is marked in the list", (await page.locator(".lang-toggle .lang-label").innerText()) === "Español" && (await page.locator('.lang-list button[aria-current="true"]').getAttribute("data-lang")) === "es");
     ok("Spanish: scientific name left alone", (await page.locator('em[translate="no"]').first().innerText()) === "Phragmites australis");
     const top = await page.evaluate(() => getComputedStyle(document.body).top);
     const banner = await page.evaluate(() => [...document.querySelectorAll("iframe.skiptranslate, .goog-te-banner-frame")].some((f) => f.getBoundingClientRect().height > 0));
@@ -78,9 +92,10 @@ const waitTranslated = (page, sel = "h1", english = "Taking on invasive Phragmit
 
     await page.goto(URL + "/identify.html", { waitUntil: "load" });
     await waitTranslated(page);
-    ok("Spanish: choice carries to the Identify page", (await page.locator("select.nav-lang").inputValue()) === "es");
+    ok("Spanish: choice carries to the Identify page", (await page.locator(".lang-toggle .lang-label").innerText()) === "Español");
 
-    await Promise.all([page.waitForEvent("load"), page.selectOption("select.nav-lang", "en")]);
+    await page.click(".lang-toggle");
+    await Promise.all([page.waitForEvent("load"), page.click('.lang-list button[data-lang="en"]')]);
     await page.waitForTimeout(1500);
     const cookie = (await ctx.cookies()).find((c) => c.name === "googtrans" && c.value);
     const cls = await page.evaluate(() => document.documentElement.className);
@@ -114,8 +129,12 @@ const waitTranslated = (page, sel = "h1", english = "Taking on invasive Phragmit
     await waitTranslated(page);
     await page.click(".nav-toggle");
     await page.waitForTimeout(300);
-    const box = await page.locator("select.nav-lang").boundingBox();
+    const box = await page.locator(".lang-toggle").boundingBox();
     ok("Phone (Hindi): picker visible in the open menu", !!box && box.x >= 0 && box.x + box.width <= 375, JSON.stringify(box));
+    await page.click(".lang-toggle");
+    await page.waitForTimeout(200);
+    const card = await page.locator("#lang-panel").boundingBox();
+    ok("Phone (Hindi): card opens inside the screen width", !!card && card.x >= 0 && card.x + card.width <= 375, JSON.stringify(card));
     await page.screenshot({ path: `${SP}/translate-hi-phone.png` });
     await ctx.close();
   }

@@ -31,3 +31,16 @@ Screenshots: [Spanish home, Edit page blocked](../testing/translate-es-edit-bloc
 - Machine translation can be awkward. For example, "Phragmites" in a sentence becomes "carrizo" (its common Spanish name).
 - The "switch to English" message in the editor bar can stay in English. It is only seen by editors, who edit in English.
 - Google no longer officially offers this widget to new sites. If it stops working, pages stay in English.
+
+## Update 2026-12-08: a nicer language button
+
+Branch: `feat/language-button`. The user asked for the picker to look better.
+
+- The plain dropdown is replaced by a pill button in the menu, with a globe, the current language and a small arrow, styled like the **Sign in** button.
+- It opens a white card with a search box and a two-column list. Each language is written in its own script, with the English name under it, and the current one is highlighted. The note at the bottom says the translation is by Google and may not be perfect.
+- Keyboard: Enter picks the first match, the arrow keys move through the list, and Escape closes the card. A click elsewhere also closes it.
+- On a phone the card opens inside the menu, full width, and doesn't pop up the keyboard. In Arabic and Hebrew it opens toward the left, and its English text keeps the right direction.
+
+`tests/translate.check.js` now has 21 checks, which passed in 3 runs in a row. The new ones cover the button label, opening and closing, search, and the card fitting on a phone. `mobile-menu` (6/6) and `bug-fixes` (6/6) still pass.
+
+Screenshots: [card open](../testing/translate-picker-open.png), [Arabic](../testing/translate-ar-picker.png), [phone](../testing/translate-hi-phone.png).

@@ -286,6 +286,17 @@ h2.sub { font-size: 1.17em; margin: 1em 0; }
 .site-nav .nav-account:hover { background: var(--tan); color: var(--green-dark); }
 @media (max-width: 940px) { .site-nav .nav-account { align-self: flex-start; margin-top: 8px; padding: 6px 18px; } }
 
+/* Language picker (translate.js) */
+.site-nav .nav-lang { align-self: center; max-width: 9.5em; padding: 2px 6px; font: inherit; font-size: 0.9rem; color: #e6efe8; background: transparent; border: 1px solid #e6efe8; border-radius: 6px; cursor: pointer; }
+.site-nav .nav-lang option { color: #1d2b22; background: #fff; }
+@media (max-width: 940px) { .site-nav .nav-lang { align-self: flex-start; margin-top: 8px; padding: 6px 10px; max-width: none; } }
+/* Hide Google Translate's own bar and hover boxes; the bar would also push the page down. */
+.goog-te-banner-frame, body > .skiptranslate, #goog-gt-tt, .goog-te-balloon-frame, .VIpgJd-ZVi9od-ORHb-OEVmcd { display: none !important; }
+body { top: 0 !important; }
+font[style*="background-color"] { background-color: transparent !important; box-shadow: none !important; }
+/* Right-to-left languages flip the page, but maps and the editor bar stay left-to-right. */
+[dir="rtl"] #map, [dir="rtl"] .map-wrap, [dir="rtl"] .hero-map, [dir="rtl"] .leaflet-container, [dir="rtl"] .cms-bar { direction: ltr; }
+
 /* Expert photos on the Experts cards */
 .expert-photo { margin: 0 0 12px; }
 .expert-photo img { width: 96px; height: 96px; object-fit: cover; border-radius: 50%; }

@@ -28,7 +28,7 @@
   -->
   <header class="site-header">
     <div class="container header-inner">
-      <a class="logo" href="index.html">Phragmites Project</a>
+      <a class="logo" translate="no" href="index.html">Phragmites Project</a>
       <button class="nav-toggle" aria-expanded="false" aria-controls="site-nav">Menu</button>
       <nav id="site-nav" class="site-nav">
         <a href="index.html#problem">Project</a>
@@ -45,12 +45,12 @@
     <section class="section">
       <div class="container prose">
         <h1>Privacy and community rules</h1>
-        <p class="muted-block">Last updated: November 2026</p>
+        <p class="muted-block">Last updated: December 2026</p>
 
         <h2 class="sub">Who runs this site</h2>
         <p>This site is run by a student FIRST LEGO League team as a school project about invasive Phragmites in Utah.</p>
         <!-- The email address is also in the Contact Us section of index.html. Change it in both places. -->
-        <p><strong>Contact:</strong> <a href="mailto:b4.fll@beehiveacademy.org">b4.fll@beehiveacademy.org</a></p>
+        <p><strong>Contact:</strong> <a translate="no" href="mailto:b4.fll@beehiveacademy.org">b4.fll@beehiveacademy.org</a></p>
 
         <h2 class="sub">What we collect and why</h2>
         <ul>
@@ -59,7 +59,7 @@
           <li><strong>Neighborhood photos and comments:</strong> the photo, caption, date, location, and the display name you type. These are public. Photos are re-saved without the hidden data cameras embed, so the file itself carries no location. Locations are shown rounded to about 1 km unless you tick "show my exact location".</li>
           <li><strong>Public datasets:</strong> the dots from iNaturalist and GBIF come from public records (location, date, species). We do not copy photos or usernames from them.</li>
           <li><strong>Website editing:</strong> when team members edit the site we keep a history of changes and who made them.</li>
-          <li><strong>In your browser:</strong> your sign-in session, and the display name you last used so you don't retype it. We do not run advertising or analytics trackers.</li>
+          <li><strong>In your browser:</strong> your sign-in session, the display name you last used so you don't retype it, and the language you picked (a cookie named <code>googtrans</code>, only if you chose a language other than English). We do not run advertising or analytics trackers.</li>
         </ul>
 
         <h2 class="sub">Who else handles your data</h2>
@@ -68,6 +68,7 @@
           <li><strong>GitHub</strong> hosts the website files.</li>
           <li><strong>OpenStreetMap</strong> provides the map and address search. Text you type into a search box is sent to them. <strong>Esri</strong> provides the satellite view.</li>
           <li><strong>unpkg and jsDelivr</strong> deliver code libraries the pages use.</li>
+          <li><strong>Google Translate</strong> translates the site only if you pick a language other than English in the menu. The text of each page you open, including posts and comments shown on it, is then sent to Google to be translated. In English, nothing is sent to Google.</li>
         </ul>
         <p>Like any website, these services can see your internet address when your browser contacts them.</p>
 
@@ -118,6 +119,7 @@
   <script src="config.js"></script>
   <script src="auth.js"></script>
   <script src="script.js"></script>
+  <script src="translate.js"></script>
   <script src="signin-bar.js"></script>
   <script src="cms.js"></script>
 </body>

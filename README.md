@@ -12,6 +12,7 @@ Website and Utah tracking map for our FIRST LEGO League innovation project on in
 - `identify.html` – guide to telling invasive from native Phragmites
 - `login.html`, `login.js` – member sign-in (email link)
 - `signin-bar.js` – the **Sign in** button at the end of the menu and the one-line email form it opens (hidden until clicked). It has a **Team or expert sign-in** link to the Members page. For signed-in visitors the button reads **My account** and opens the Members page
+- `translate.js` – the language picker in the menu, which translates the whole site with Google Translate (see **Languages** below)
 - `auth.js` – shared sign-in code; `cms.js` – lets members edit text and photos on the page
 - `supabase/cms.sql` – tables and rules for editable content and photos
 - `supabase/members.sql` – approved-email list for editors and experts
@@ -141,6 +142,18 @@ Two jobs run on GitHub's servers with nobody online. Check them under the reposi
 - **Keep database awake** (`.github/workflows/keep-database-awake.yml`): twice a week it asks Supabase for one row so the free plan doesn't pause the project after a quiet week. If the project is ever paused, this job fails and GitHub emails the repository admins. Restore the project from the Supabase dashboard.
 
 GitHub switches scheduled jobs off after 60 days with no activity in the repository. The weekly data commits count as activity, so this shouldn't happen while the refresh job is working.
+
+## Languages
+
+The menu has a language picker (English, Spanish, Tamil, Telugu, Hindi, Mandarin, Arabic, Hebrew, Russian and most European languages). Picking one translates everything on the page with Google Translate: the text in the HTML, the text editors saved with **Edit page**, and the map, Neighborhood and review screens. The choice is remembered in a cookie (`googtrans`), so it stays on as visitors move between pages. Picking **English** switches it off.
+
+- Translations are automatic, so the wording can be imperfect. There is nothing to translate by hand, and new edits are translated as soon as they are saved.
+- **Editing happens in English only.** While another language is on, **Edit page** shows a **Switch to English** button instead of starting to edit, because saving would otherwise store Google's translation in place of the English text.
+- Arabic and Hebrew turn the page right-to-left; the maps and the editor bar stay left-to-right.
+- In English the site never contacts Google. Only visitors who pick another language load Google's script, and the privacy page says so.
+- Words that must stay as they are (the scientific names in italics, the site name, the contact email) are marked `translate="no"` in the HTML. Do the same for any new ones.
+- **Adding or removing a language:** edit the `LANGS` list at the top of `translate.js` (Google's language codes; Hebrew is `iw`).
+- Google no longer officially offers this widget to new websites. It still works, but it could stop one day; if it does, the picker still shows and pages stay in English.
 
 ## Privacy page
 

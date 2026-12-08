@@ -26,7 +26,7 @@
 <body class="map-page">
   <header class="site-header">
     <div class="container header-inner">
-      <a class="logo" href="index.html">Phragmites Project</a>
+      <a class="logo" translate="no" href="index.html">Phragmites Project</a>
       <button class="nav-toggle" aria-expanded="false" aria-controls="site-nav">Menu</button>
       <nav id="site-nav" class="site-nav">
         <a href="index.html#problem">Project</a>
@@ -116,8 +116,8 @@
         <details class="filter-fold">
         <summary>Filter what's on the map</summary>
         <!-- Each label's words sit in one <span>, so the row's spacing doesn't split up the sentence. -->
-        <label class="filter"><input type="checkbox" data-layer="invasive" checked> <span class="dot invasive"></span> <span>Invasive (subsp. <em>australis</em>)</span></label>
-        <label class="filter"><input type="checkbox" data-layer="native" checked> <span class="dot native"></span> <span>Native (subsp. <em>americanus</em>)</span></label>
+        <label class="filter"><input type="checkbox" data-layer="invasive" checked> <span class="dot invasive"></span> <span>Invasive (subsp. <em translate="no">australis</em>)</span></label>
+        <label class="filter"><input type="checkbox" data-layer="native" checked> <span class="dot native"></span> <span>Native (subsp. <em translate="no">americanus</em>)</span></label>
         <label class="filter"><input type="checkbox" data-layer="unspecified" checked> <span class="dot unspecified"></span> <span>Type unknown (not identified to subspecies)</span></label>
         <label class="filter"><input type="checkbox" data-layer="unsure" checked> <span class="dot unsure"></span> <span>Community report, unsure</span></label>
         <label class="filter"><input type="checkbox" id="show-photos" checked> <span class="dot photo"></span> <span>Neighbor photos (<a href="community.html">see all</a>)</span></label>
@@ -218,6 +218,7 @@
   <script src="geocode.js"></script>
   <script src="auth.js"></script>
   <script src="script.js"></script>
+  <script src="translate.js"></script>
   <script src="signin-bar.js"></script>
   <script src="map.js"></script>
 </body>

@@ -19,6 +19,7 @@ The site has no automated test suite. Changes are checked by hand or with one-of
 | 2026-11-30 | Professionalism pass: page titles and previews, canonical links, one footer with data credits, not-found page, wording | [evidence/professionalism.md](evidence/professionalism.md) |
 | 2026-11-30 | Home page: Does grazing work?, Our journey, What we've done so far | [evidence/grazing-features.md](evidence/grazing-features.md) |
 | 2026-12-08 | Language picker: translate the whole site, including editors' saved text | [evidence/translate.md](evidence/translate.md) |
+| 2026-12-08 | Neighborhood fixes from the QA pass: photo date, Utah date, blank names, long words, comment moderation, labels | [evidence/neighborhood-qa.md](evidence/neighborhood-qa.md) |
 
 Screenshots used by the evidence files are in [testing/](testing/). To add an entry, create `evidence/<fix-name>.md` and add a row above.
 

@@ -259,7 +259,7 @@ function renderFeed() {
   let list = posts.filter((p) => guess === "all" || p.id_guess === guess);
   list.forEach((p) => delete p.km);
   if (mode === "new" && !loadFailed) {
-    $("feed-status").textContent = guess !== "all"
+    $("feed-status").textContent = guess !== "all" && posts.length
       ? `${list.length} of ${posts.length} photo${posts.length === 1 ? "" : "s"}`
       : `${posts.length} photo${posts.length === 1 ? "" : "s"}`;
   }
@@ -368,9 +368,11 @@ async function renderComments(p, panel, toggle) {
     row.append(who, h("p", {}, c.body), ...flagNote(c.id));
     const acts = h("div", { className: "actions" });
     if (me && (me.isExpert || me.isEditor) && !c.is_mine) acts.append(actionBtn("Hide", "", async () => {
-      await store.hide("comments", c.id); await renderComments(p, panel, toggle);
+      if (!confirm("Hide this comment from the public?")) return;
+      await store.hide("comments", c.id); await renderComments(p, panel, toggle); await renderHidden();
     }));
     if (c.is_mine) acts.append(actionBtn("Delete", "danger", async () => {
+      if (!confirm("Delete your comment?")) return;
       await store.remove("comments", c.id); await renderComments(p, panel, toggle);
     }));
     if (me && flagsReady && !c.is_mine) acts.append(actionBtn("Report", "", () => reportItem("comment", c.id)));
@@ -384,12 +386,17 @@ async function renderComments(p, panel, toggle) {
   }
   const name = h("input", { type: "text", maxLength: 60, placeholder: "Your name", required: true,
     value: localStorage.getItem("phragName") || "" });
+  name.setAttribute("aria-label", "Your name");
   const text = h("textarea", { rows: 3, maxLength: 1000, placeholder: "Add a comment…", required: true });
+  text.setAttribute("aria-label", "Comment");
   const send = h("button", { type: "submit" }, "Post comment");
   const msg = h("p", { className: "small", role: "status" });
   const form = h("form", { className: "comment-form" }, name, text, send, msg);
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
+    // "required" accepts a field of only spaces, and the database would refuse it with no reason given.
+    if (!name.value.trim()) { msg.textContent = "Please type your name."; name.focus(); return; }
+    if (!text.value.trim()) { msg.textContent = "Please type a comment."; text.focus(); return; }
     send.disabled = true;
     try {
       localStorage.setItem("phragName", name.value.trim());
@@ -509,22 +516,39 @@ function closeComposer() {
   $("loc-info").textContent = "Choose a photo and we'll use its location if it has one. You can also click the map.";
 }
 
+// Today's date where the visitor is. toISOString() alone gives the UTC date, which is already
+// tomorrow on Utah evenings.
+const localDate = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
 $("share-btn").addEventListener("click", () => {
   form.hidden = false;
-  form.taken_on.value = new Date().toISOString().slice(0, 10);
+  form.taken_on.value = localDate(new Date());
   form.taken_on.max = form.taken_on.value;
   form.author_name.value = localStorage.getItem("phragName") || "";
   initPickMap();
   setTimeout(() => pickMap.invalidateSize(), 50);
   form.scrollIntoView({ behavior: "smooth", block: "start" });
+  form.photo.focus({ preventScroll: true });
 });
 $("cancel-post").addEventListener("click", closeComposer);
+// Escape closes the composer (unless it's closing the address results list) and goes back to its button.
+form.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (!addrResults.hidden) { addrResults.hidden = true; return; }
+  closeComposer();
+  $("share-btn").focus();
+});
 
 // Search an address instead of clicking the map.
 const addrResults = $("addr-results");
 async function findAddress() {
   const q = $("addr-input").value.trim();
-  if (q.length < 3) return;
+  if (q.length < 3) {
+    addrResults.hidden = false;
+    addrResults.textContent = "";
+    addrResults.append(h("li", {}, h("div", { className: "note" }, "Type at least 3 letters of the address or place.")));
+    return;
+  }
   const btn = $("addr-btn");
   btn.disabled = true;
   addrResults.hidden = false;
@@ -561,6 +585,12 @@ $("addr-input").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.
 form.photo.addEventListener("change", async () => {
   const file = form.photo.files[0];
   if (!file) return;
+  $("post-msg").textContent = "";
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
+    $("preview").hidden = true;
+    $("post-msg").textContent = "Please choose a JPG, PNG or WebP photo.";
+    return;
+  }
   $("preview").src = URL.createObjectURL(file);
   $("preview").hidden = false;
   if (typeof exifr === "undefined") return;
@@ -572,10 +602,11 @@ form.photo.addEventListener("change", async () => {
     } else {
       $("loc-info").textContent = "This photo has no location saved in it. Click the map or use your current location.";
     }
-    const meta = await exifr.parse(file, ["DateTimeOriginal"]);
+    // The "lite" exifr build the page loads throws on a list of tags, so read the default set.
+    const meta = await exifr.parse(file);
     const d = meta && meta.DateTimeOriginal;
     if (d instanceof Date && !isNaN(d)) {
-      const iso = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+      const iso = localDate(d);
       if (iso <= form.taken_on.max) form.taken_on.value = iso;
     }
   } catch (e) { console.error(e); }
@@ -613,6 +644,7 @@ form.addEventListener("submit", async (e) => {
   if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { msg.textContent = "Please choose a JPG, PNG or WebP photo."; return; }
   if (file.size > 25 * 1024 * 1024) { msg.textContent = "That photo is too large (over 25 MB)."; return; }
   if (!pin) { msg.textContent = "Place the pin where the photo was taken."; return; }
+  if (!form.author_name.value.trim()) { msg.textContent = "Please type the name to show with your post."; form.author_name.focus(); return; }
   const { lat, lng } = pin.getLatLng();
   const submit = form.querySelector("[type=submit]");
   submit.disabled = true;

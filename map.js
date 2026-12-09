@@ -10,6 +10,9 @@ const $ = (id) => document.getElementById(id);
 
 // ---------- Data access ----------
 const DEMO_KEY = "phragReports";
+class StaleError extends Error { constructor() { super("changed by someone else"); this.stale = true; } }
+const STALE_MSG = "Another expert already changed this report. The lists have been refreshed.";
+
 const store = {
   async listPublic() {
     if (demo) return JSON.parse(localStorage.getItem(DEMO_KEY) || "[]").filter((r) => r.status !== "rejected");
@@ -58,17 +61,23 @@ const store = {
     if (error) throw error;
     return data;
   },
-  async setStatus(id, status, expert_note) {
+  // fromStatus is the state this page showed. If another expert changed the report meanwhile,
+  // nothing is updated and a StaleError is thrown, so one expert can't silently undo another.
+  async setStatus(id, status, expert_note, fromStatus) {
     if (demo) {
       const all = JSON.parse(localStorage.getItem(DEMO_KEY) || "[]");
       const r = all.find((x) => x.id === id);
-      if (r) Object.assign(r, { status, expert_note });
+      if (!r || (fromStatus && r.status !== fromStatus)) throw new StaleError();
+      Object.assign(r, { status, expert_note });
       localStorage.setItem(DEMO_KEY, JSON.stringify(all));
       return;
     }
     const { data: { user } } = await sb.auth.getUser();
-    const { error } = await sb.from("reports").update({ status, expert_note, verified_by: status === "unverified" ? null : user.id }).eq("id", id);
+    let q = sb.from("reports").update({ status, expert_note, verified_by: status === "unverified" ? null : user.id }).eq("id", id);
+    if (fromStatus) q = q.eq("status", fromStatus);
+    const { data, error } = await q.select("id");
     if (error) throw error;
+    if (!data || !data.length) throw new StaleError();
   },
   // Permanently removes a rejected report. Only rejected ones (the database rule in
   // supabase/members.sql enforces the same). Throws if nothing was deleted.
@@ -167,7 +176,19 @@ addButtons("topleft", "rotate-bar", [
   ["↻", "Rotate right", () => map.setBearing((map.getBearing() + 45) % 360)],
   [needle, "Compass: tap to point north up", () => map.setBearing(0), "compass-btn"],
 ]);
-map.on("rotate", () => { needle.style.transform = `rotate(${-map.getBearing()}deg)`; });
+map.on("rotate", () => { needle.style.transform = `rotate(${map.getBearing()}deg)`; });   // north turns clockwise with the bearing
+
+// Today's date (or a photo's date) where the visitor is, as YYYY-MM-DD. toISOString() alone gives
+// the UTC date, which is already tomorrow on Utah evenings.
+function localDate(d) { return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
+
+// On a phone the map is above the panel. Buttons in the panel that move the map scroll up to it
+// first, or they would seem to do nothing.
+function revealMap() {
+  if (!window.matchMedia("(max-width: 760px)").matches) return;
+  const r = $("map-wrap").getBoundingClientRect();
+  if (r.bottom < 80 || r.top > window.innerHeight - 80) $("map-wrap").scrollIntoView({ behavior: "smooth", block: "start" });
+}
 
 // Short message over the map (used for the touch tip and location errors).
 let hintTimer = null;
@@ -241,7 +262,12 @@ searchForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (searching) return;
   const q = searchInput.value.trim();
-  if (q.length < 3) return;
+  if (q.length < 3) {
+    results.hidden = false;
+    results.textContent = "";
+    results.append(resultRow("Type at least 3 letters of the address or place.", true));
+    return;
+  }
   searching = true;
   results.hidden = false;
   results.textContent = "";
@@ -266,6 +292,7 @@ searchForm.addEventListener("submit", async (e) => {
   }
 });
 searchInput.addEventListener("keydown", (e) => { if (e.key === "Escape") results.hidden = true; });
+searchInput.addEventListener("input", () => { if (!searchInput.value.trim()) results.hidden = true; });
 map.on("click", () => { results.hidden = true; });
 
 // Records older than this many years are faded and can be hidden: a patch seen long ago
@@ -277,8 +304,8 @@ const isOld = (date) => !!date && date < cutoff; // ISO strings compare correctl
 // Opened from a Neighborhood post ("View on map"): map.html?lat=..&lng=..&zoom=..
 const linked = new URLSearchParams(location.search);
 if (linked.has("lat") && linked.has("lng")) {
-  const lat = Number(linked.get("lat")), lng = Number(linked.get("lng"));
-  if (Number.isFinite(lat) && Number.isFinite(lng)) map.setView([lat, lng], Math.min(18, Number(linked.get("zoom")) || 13));
+  const lat = parseFloat(linked.get("lat")), lng = parseFloat(linked.get("lng"));   // parseFloat("") is NaN, Number("") is 0
+  if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) map.setView([lat, lng], Math.min(18, Number(linked.get("zoom")) || 13));
 }
 
 // Neighbor photos from the Neighborhood page, drawn as purple pins.
@@ -485,6 +512,15 @@ async function load() {
   applyFilters();
   const herdCount = await refreshHerds(); // after the records load, so each herd can count the Phragmites near it
   if (stale()) return;
+  statsParts = { publicCount, notes, reportCount, photoCount };
+  renderStats(herdCount);
+}
+
+// The line of counts above the map. Kept so adding or removing a herd can update it without a reload.
+let statsParts = null;
+function renderStats(herdCount) {
+  if (!statsParts) return;
+  const { publicCount, notes, reportCount, photoCount } = statsParts;
   const oldCount = markers.filter((x) => x.old).length;
   $("stats").textContent =
     `${publicCount.toLocaleString()} public records from ${notes.join(", ")} + ${reportCount} community report${reportCount === 1 ? "" : "s"}` +
@@ -579,7 +615,7 @@ async function refreshHerds() {
     reachP.textContent = reachText(reach);
     const show = document.createElement("button");
     show.type = "button"; show.className = "link-btn"; show.textContent = "Show on map";
-    show.addEventListener("click", () => { map.setView([h.lat, h.lng], 13); m.openPopup(); });
+    show.addEventListener("click", () => { revealMap(); map.setView([h.lat, h.lng], 13); m.openPopup(); });
     item.append(name, detail, reachP, show);
     list.appendChild(item);
   }
@@ -593,7 +629,7 @@ function removeHerdButton(h) {
   b.addEventListener("click", async () => {
     if (!confirm(`Remove the herd "${h.name}" from the map?`)) return;
     b.disabled = true;
-    try { await herdStore.remove(h.id); await refreshHerds(); }
+    try { await herdStore.remove(h.id); renderStats(await refreshHerds()); }
     catch (err) { console.error(err); b.disabled = false; showHint("Couldn't remove the herd. Check you're still signed in."); }
   });
   return b;
@@ -629,12 +665,12 @@ $("herd-btn").addEventListener("click", () => {
   $("herd-btn").hidden = true;
   $("herd-msg").textContent = "";
   $("herd-pick-info").textContent = "Click the map to place the herd.";
-  herdForm.seen_on.value = new Date().toISOString().slice(0, 10);
+  herdForm.seen_on.value = localDate(new Date());
   herdForm.seen_on.max = herdForm.seen_on.value;
   map.on("click", onHerdMapClick);
 });
 $("herd-cancel").addEventListener("click", closeHerdForm);
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !herdForm.hidden) closeHerdForm(); });
+herdForm.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeHerdForm(); $("herd-btn").focus(); } });
 
 herdForm.addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -654,7 +690,7 @@ herdForm.addEventListener("submit", async (e) => {
     await herdStore.add(herd);
     herdForm.reset();
     closeHerdForm();
-    await refreshHerds();
+    renderStats(await refreshHerds());
     map.setView([lat, lng], Math.max(map.getZoom(), 11));
   } catch (err) {
     console.error(err);
@@ -734,13 +770,14 @@ function download(filename, type, text) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 // Spreadsheet programs run text starting with = + - @ as a formula, so defuse those.
+// Real numbers (every longitude in Utah is negative) are left alone, as in review-csv.js.
 const csvCell = (v) => {
   let s = String(v ?? "");
-  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = "'" + s;
   return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 };
 const FIELDS = ["source", "category", "taxon", "date", "lat", "lng", "status", "dataset", "license", "url", "credit"];
-const stamp = () => new Date().toISOString().slice(0, 10);
+const stamp = () => localDate(new Date());
 
 $("dl-csv").addEventListener("click", () => {
   const rows = visibleMarkers().map((x) => x.rec);
@@ -776,7 +813,7 @@ function setPin(latlng) {
   const { lat, lng } = latlng;
   if (lat < 36.9 || lat > 42.1 || lng < -114.1 || lng > -108.9) {
     $("pick-info").textContent = "That spot is outside Utah. Pick a location inside Utah.";
-    return;
+    return false;
   }
   if (pin) pin.setLatLng(latlng);
   else {
@@ -787,6 +824,7 @@ function setPin(latlng) {
     if (phoneLayout()) showHint("Pin placed. Scroll down to fill in the details.", 5000);
   }
   $("pick-info").textContent = `Your orange “Your sighting” pin is placed (${lat.toFixed(4)}, ${lng.toFixed(4)}). Drag it to adjust, or tap it to remove it.`;
+  return true;
 }
 
 // Clicking the pin removes it but keeps the form open so a new spot can be chosen.
@@ -814,7 +852,7 @@ $("pick-btn").addEventListener("click", () => {
   $("pick-info").textContent = phoneLayout() ? "Tap the map above to place your pin." : "Click the map to place your pin.";
   $("report-done").hidden = true;
   if (phoneLayout()) $("map-wrap").scrollIntoView({ behavior: "smooth", block: "start" });
-  form.observed_on.value = new Date().toISOString().slice(0, 10);
+  form.observed_on.value = localDate(new Date());
   form.observed_on.max = form.observed_on.value;
   map.on("click", onMapClick);
 });
@@ -825,6 +863,12 @@ function clearPhoto() { form.photo.value = ""; $("report-preview").hidden = true
 form.photo.addEventListener("change", async () => {
   const file = form.photo.files[0];
   if (!file) { clearPhoto(); return; }
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type) || !file.size) {
+    clearPhoto();
+    $("form-msg").textContent = file.size ? "Please choose a JPG, PNG or WebP photo." : "That photo file is empty. Please choose another.";
+    return;
+  }
+  $("form-msg").textContent = "";
   $("report-preview").src = URL.createObjectURL(file);
   $("report-preview").hidden = false;
   if (typeof exifr === "undefined") return;
@@ -852,12 +896,12 @@ async function shrinkPhoto(file) {
   ctx.drawImage(bmp, 0, 0, c.width, c.height);
   return new Promise((res) => c.toBlob(res, "image/jpeg", 0.82));
 }
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !form.hidden) closeForm(); });
+form.addEventListener("keydown", (e) => { if (e.key === "Escape") { clearPhoto(); closeForm(); $("pick-btn").focus(); } });
 
 $("gps-btn").addEventListener("click", () => {
   if (!navigator.geolocation) { $("pick-info").textContent = "Your browser can't share location."; return; }
   navigator.geolocation.getCurrentPosition(
-    (p) => { const ll = L.latLng(p.coords.latitude, p.coords.longitude); setPin(ll); map.setView(ll, 14); },
+    (p) => { const ll = L.latLng(p.coords.latitude, p.coords.longitude); if (setPin(ll)) map.setView(ll, 14); },
     () => { $("pick-info").textContent = "Couldn't get your location. Click the map instead."; }
   );
 });
@@ -923,25 +967,28 @@ async function renderQueue() {
     box.className = "queue-item";
     row(box, "Guess", LABELS[r.id_guess === "unsure" ? "unsure" : r.id_guess]);
     row(box, "Seen", `${r.observed_on} at ${(+r.lat).toFixed(4)}, ${(+r.lng).toFixed(4)}`);
-    row(box, "Size", SIZES[r.patch_size]);
+    row(box, "Size", SIZES[r.patch_size] || r.patch_size || "not given");
     if (r.notes) row(box, "Notes", r.notes);
     if (r.photo_path || r.contact) row(box, "Extras", [r.photo_path && "photo attached", r.contact && "reporter left an email"].filter(Boolean).join(", ") + " (see the review dashboard)");
     const note = document.createElement("input");
     note.type = "text"; note.placeholder = "Expert note (optional)"; note.maxLength = 1000;
+    note.setAttribute("aria-label", `Expert note for the report seen ${r.observed_on}`);
     box.appendChild(note);
     const actions = document.createElement("div");
     actions.className = "queue-actions";
     for (const [status, label, cls] of [["verified", "Verify", "ok"], ["rejected", "Reject", ""]]) {
       const btn = document.createElement("button");
       btn.type = "button"; btn.textContent = label; btn.className = cls;
+      btn.setAttribute("aria-label", `${label} the report seen ${r.observed_on}`);
       btn.addEventListener("click", async () => {
         const buttons = actions.querySelectorAll("button");
         buttons.forEach((b) => (b.disabled = true)); // no double-sends while saving
         try {
-          await store.setStatus(r.id, status, note.value.trim() || null);
+          await store.setStatus(r.id, status, note.value.trim() || null, "unverified");
           renderQueue(); renderVerified(); renderRejected(); load();
         } catch (err) {
           console.error(err);
+          if (err.stale) { showHint(STALE_MSG, 6000); renderQueue(); renderVerified(); renderRejected(); load(); return; }
           buttons.forEach((b) => (b.disabled = false));
           let msg = box.querySelector(".queue-error");
           if (!msg) { msg = document.createElement("p"); msg.className = "small queue-error"; msg.setAttribute("role", "alert"); box.appendChild(msg); }
@@ -952,7 +999,7 @@ async function renderQueue() {
     }
     const go = document.createElement("button");
     go.type = "button"; go.textContent = "Show";
-    go.addEventListener("click", () => map.setView([r.lat, r.lng], 14));
+    go.addEventListener("click", () => { revealMap(); map.setView([r.lat, r.lng], 14); });
     actions.appendChild(go);
     box.appendChild(actions);
     q.appendChild(box);
@@ -982,17 +1029,18 @@ async function renderDecided({ fetchItems, boxId, countId, emptyText, errorText,
     undo.addEventListener("click", async () => {
       undo.disabled = true;
       try {
-        await store.setStatus(r.id, "unverified", null);
+        await store.setStatus(r.id, "unverified", null, r.status);
         renderVerified(); renderRejected(); renderQueue(); load();
       } catch (err) {
         console.error(err);
+        if (err.stale) { showHint(STALE_MSG, 6000); renderVerified(); renderRejected(); renderQueue(); load(); return; }
         undo.disabled = false;
         undo.textContent = "Couldn't undo, try again";
       }
     });
     const go = document.createElement("button");
     go.type = "button"; go.textContent = "Show";
-    go.addEventListener("click", () => map.setView([r.lat, r.lng], 14));
+    go.addEventListener("click", () => { revealMap(); map.setView([r.lat, r.lng], 14); });
     const actions = document.createElement("div");
     actions.className = "queue-actions";
     actions.append(undo, go);

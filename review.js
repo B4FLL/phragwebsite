@@ -142,6 +142,8 @@
     if (at >= shownLimit) shownLimit = at + PAGE_SIZE;
 
     const ul = $("list");
+    // Rebuilding the list would drop keyboard focus to the page; put it back on the current row.
+    const hadFocus = ul.contains(document.activeElement);
     ul.textContent = "";
     for (const r of list.slice(0, shownLimit)) {
       const box = el("input", { type: "checkbox", checked: selected.has(r.id) });
@@ -158,6 +160,11 @@
     }
     if (!list.length) ul.append(el("li", { className: "rv-empty" },
       tab === "unverified" ? "All caught up. Nothing waiting for review." : "No reports here."));
+    if (hadFocus && currentId) {
+      const row = document.getElementById("row-" + currentId);
+      const btn = row && row.querySelector("button");
+      if (btn) btn.focus({ preventScroll: true });
+    }
     $("more-btn").hidden = list.length <= shownLimit;
     $("list-summary").textContent = `Select all shown · ${list.length} report${list.length === 1 ? "" : "s"}`;
     renderBulk();
@@ -427,7 +434,7 @@
     if (!list.length) { toast("There are no reports in this view to download."); return; }
     if (!confirm(`Download ${list.length} report${list.length === 1 ? "" : "s"}?\n\nThe file contains exact locations and reporters' names. Keep it private and delete it when you're done.`)) return;
     const blob = new Blob([csv.build(COLUMNS, sheetRows(list))], { type: "text/csv;charset=utf-8" });
-    const a = el("a", { href: URL.createObjectURL(blob), download: `phragmites-review-${new Date().toISOString().slice(0, 10)}.csv` });
+    const a = el("a", { href: URL.createObjectURL(blob), download: `phragmites-review-${new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)}.csv` });
     document.body.append(a);
     a.click();
     a.remove();
@@ -493,6 +500,16 @@
     $("detail").classList.remove("open");
     renderList(); renderDetail();
   }));
+  // Tabs: left and right arrows move between them, as screen-reader users expect.
+  document.querySelector("[role=tablist]").addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    const tabs = [...document.querySelectorAll("[data-tab]")];
+    const at = tabs.indexOf(document.activeElement);
+    if (at < 0) return;
+    e.preventDefault();
+    const next = tabs[(at + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length];
+    next.focus(); next.click();
+  });
   for (const id of ["search", "guess", "sort"]) $(id).addEventListener("input", () => { shownLimit = PAGE_SIZE; renderList(); renderDetail(); });
   $("more-btn").addEventListener("click", () => { shownLimit += PAGE_SIZE; renderList(); });
   $("select-all").addEventListener("change", (e) => {

@@ -7,11 +7,11 @@ Website and Utah tracking map for our FIRST LEGO League innovation project on in
 - `index.html` – project story (Problem, Research, Solution, Experts, Team, Sources)
 - `map.html`, `map.js`, `map.css` – Utah map, report form, expert verification
 - `home.js` - the home page's record counts (total, reported as the invasive kind, and seen in the last 5 years) and the small Utah map beside the title, both worked out from the files in `data/`; it also counts reports, verified reports, Neighborhood photos and herds for the "What we've done so far" band (hidden while every number is zero)
-- `404.html` - the "page not found" page. Its `<base href="/phragwebsite/">` line must change if the site moves to another address
+- `404.html` - the "page not found" page. Its `<base href="/phragwebsite/">` line must change if the site moves to another address. It loads no database code; its account button says **My account** when the browser has a saved sign-in
 - `social-preview.png` - the picture shown when a link is shared. It is a fixed drawing, so its map dots don't update with the data. The `og:` tags near the top of each public page point to it and use the live address, and so do the `canonical` links. Change both if the site moves
 - `identify.html` – guide to telling invasive from native Phragmites
 - `login.html`, `login.js` – member sign-in (email link)
-- `signin-bar.js` – the **Sign in** button at the end of the menu and the one-line email form it opens (hidden until clicked). It has a **Team or expert sign-in** link to the Members page. For signed-in visitors the button reads **My account** and opens the Members page
+- `signin-bar.js` – the **Sign in** button at the end of the menu and the one-line email form it opens (hidden until clicked). It has a **Team or expert sign-in** link to the Members page. Other sign-in links marked `data-signin` (Neighborhood's "Sign in to share or comment" and "Sign in to comment") open the same form instead of leaving the page. For signed-in visitors the button reads **My account** and opens the Members page
 - `translate.js` – the language picker in the menu, which translates the whole site with Google Translate (see **Languages** below)
 - `auth.js` – shared sign-in code; `cms.js` – lets members edit text and photos on the page
 - `supabase/cms.sql` – tables and rules for editable content and photos
@@ -68,9 +68,9 @@ Until step 3 is done the map runs in **demo mode** (reports stay in your own bro
 - GBIF records are colored by subspecies: invasive (*australis*), native (*americanus*), or unspecified (most records).
 - Community reports start as **unverified**; experts mark them **verified** or **rejected**. Either decision can be undone. Under the review queue experts see a **Verified reports** list with **Undo approval** and a **Rejected reports** list with **Undo reject** (each shows the 50 most recently filed). Undo returns the report to the queue as unverified and clears the expert note. If another expert has already decided or undone the same report, the map's quick list refuses the change, says so, and refreshes, so one expert can't silently overwrite another (the review dashboard already worked this way). **Deleting for good:** rejected reports also have a **Delete forever** button (in the map's Rejected reports list, and on the review dashboard's Rejected tab, one at a time or **Delete selected forever**). It asks first and can't be undone. The database lets experts delete only reports that are already rejected. Re-run `supabase/members.sql` once to turn this on; until then the button says it couldn't delete.
 - **Spam limit:** anyone can report without signing in, so the database allows 6 reports per hour from one connection and 100 per hour overall (`limit_reports` in `supabase/schema.sql`). Each report stores only a one-way hash of the connection, never the address. Re-run `schema.sql` once to turn this on, then run `members.sql` again (see "Connecting the database").
-- Public coordinates for community reports are rounded to ~1 km (the exact point is visible only to experts).
+- Public coordinates for community reports are rounded to ~1 km (the exact point is visible only to experts). Demo mode rounds them the same way, so it shows what visitors would see.
 - **Reporting on the map:**
-  - **Pin:** "Place a pin on the map" puts an orange **Your sighting** pin, different from the blue search pin. On a phone it scrolls back up to the map first.
+  - **Pin:** "Place a pin on the map" puts an orange **Your sighting** pin, different from the blue search pin. On a phone it scrolls back up to the map first. Without a mouse, move the map with the arrow keys (or search for a place) and press **Pin the center of the map**; the Add a herd form has the same button. The map's zoom buttons work with Enter or Space.
   - **Photo:** a report can include a photo, which is re-saved without its hidden data. If the photo has its location saved, that location places the pin.
   - **Email:** a report can include an email, so an expert can ask about it.
   - **Who sees them:** only experts see the photo and the email, never the public map. Both are deleted with the report.
@@ -107,7 +107,7 @@ Until step 3 is done the map runs in **demo mode** (reports stay in your own bro
 
 ## Reporting problem photos and comments
 
-Signed-in visitors see a **Report** button on other people's photos and comments and give a short reason (once per item). Moderators (experts and editors) see a red "⚑ Reported" line with the reasons under the item, and can press **Hide** or **Dismiss reports** (clears the line once it has been dealt with). The button appears only after the database script in `supabase/community.sql` has been run (it includes the `flags` table), so re-run that file once after updating.
+Signed-in visitors see a **Report** button on other people's photos and comments and give a short reason (once per item) in a small form that opens under the item. Moderators (experts and editors) see a red "⚑ Reported" line with the reasons under the item, and can press **Hide** or **Dismiss reports** (clears the line once it has been dealt with). The button appears only after the database script in `supabase/community.sql` has been run (it includes the `flags` table), so re-run that file once after updating.
 
 ## Cow herds (digital herding)
 
@@ -132,7 +132,7 @@ The map shows where our herds are and how they relate to Phragmites.
 
 ## Hidden items
 
-On the Neighborhood page, experts and editors see a **Hidden items** panel listing hidden photos and comments, each with a **Restore** button. This replaces editing `status` in the Table Editor by hand. Restoring a comment whose photo is still hidden won't show it publicly until the photo is restored too. The photo feed also has filter chips (All, Looks invasive, Looks native, Not sure).
+On the Neighborhood page, experts and editors see a **Hidden items** panel listing hidden photos and comments, each with a **Restore** button. This replaces editing `status` in the Table Editor by hand. Restoring a comment whose photo is still hidden won't show it publicly until the photo is restored too, and the panel says so. Hiding or restoring keeps open comment panels open. The photo feed also has filter chips (All, Looks invasive, Looks native, Not sure).
 
 ## Automatic jobs (GitHub Actions)
 
@@ -187,7 +187,7 @@ Emails can be typed in any capitalization. The sign-in link proves the person ow
 
 **Editing the site:** sign in, open any page, and press **Edit page** in the bar at the bottom. Click any dashed text to type; click a photo box to upload a photo; press **Save changes**. Changes go live for everyone right away, with no GitHub push.
 
-- Photos are shrunk and re-saved as JPEG, which also removes hidden location data from phone photos. Add a short description for each photo (it is read aloud to blind visitors).
+- Photos are shrunk and re-saved as JPEG, which also removes hidden location data from phone photos. Add a short description for each photo (it is read aloud to blind visitors). Leaving it blank asks once more before accepting it. While editing, screen readers announce each photo box as a button ("Add a photo" or "Change photo").
 - Blank cards, bullets and sources are hidden from visitors. **Our Research** is hidden entirely until it has some text (a heading alone doesn't count) or a photo. Press **Edit page** to see every blank, each with a hint about what to write. To add something, fill in a blank. To remove it, clear its text (and remove its photo). **Experts We Talked To** always shows. Its first three cards come from the team's presentation script, without the experts' names until they agree to be named; the other three are blanks to fill in.
 - In the HTML, `data-optional` marks a card or section that hides while blank; give it `hidden` too, so it doesn't flash while the page loads.
 - **Adding more boxes:** while editing, a dashed **+ Add another ...** button appears under each list that can grow: research bullets, plan steps, comparison-table rows, experts, journey steps, team members and sources. It adds a blank box (up to 40 per list), which is saved like any other text when you press **Save changes**. A new box you leave blank disappears, and so does one you add and then **Cancel**. Visitors see only boxes with text. To remove a box later, clear its text.

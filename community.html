@@ -59,7 +59,7 @@
 
         <div class="toolbar">
           <button id="share-btn" class="button" type="button" hidden>Share a photo</button>
-          <a id="signin-link" class="button" href="login.html" hidden>Sign in to share or comment</a>
+          <a id="signin-link" class="button" href="login.html" data-signin hidden>Sign in to share or comment</a>
           <button id="near-btn" class="chip" type="button" aria-pressed="false">Near me</button>
           <button id="new-btn" class="chip active" type="button" aria-pressed="true">Newest</button>
           <select id="radius" class="chip" aria-label="Only show photos within this distance" hidden>
@@ -81,6 +81,7 @@
         <!-- Only shown to experts and editors. -->
         <details id="hidden-panel" class="hidden-panel" hidden>
           <summary>Hidden items (<span id="hidden-count">0</span>) <span class="small">moderators only</span></summary>
+          <p id="hidden-msg" class="small" role="status"></p>
           <div id="hidden-list"></div>
         </details>
 

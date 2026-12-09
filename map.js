@@ -15,7 +15,11 @@ const STALE_MSG = "Another expert already changed this report. The lists have be
 
 const store = {
   async listPublic() {
-    if (demo) return JSON.parse(localStorage.getItem(DEMO_KEY) || "[]").filter((r) => r.status !== "rejected");
+    // Rounded to 2 decimals (about 1 km) like the database's public_reports view, so demo mode
+    // shows the same thing visitors would see.
+    const r2 = (n) => Math.round(n * 100) / 100;
+    if (demo) return JSON.parse(localStorage.getItem(DEMO_KEY) || "[]").filter((r) => r.status !== "rejected")
+      .map((r) => ({ ...r, lat: r2(r.lat), lng: r2(r.lng) }));
     const { data, error } = await sb.from("public_reports").select("*");
     if (error) throw error;
     return data;
@@ -135,6 +139,16 @@ L.Popup.mergeOptions({ autoPanPaddingTopLeft: L.point(12, 84), autoPanPaddingBot
 // leaflet-rotate adds bearing support; touchRotate lets phones twist with two fingers.
 // minZoom 5 keeps the whole western US in reach but stops zooming out so far that the world repeats.
 const map = L.map("map", { rotate: true, bearing: 0, touchRotate: true, rotateControl: false, minZoom: 5 }).setView([39.3, -111.6], 7);
+
+// Leaflet's own buttons (zoom, layers) are links with role="button", which Enter presses but
+// Space doesn't. Make Space work too, as it does on real buttons.
+map.getContainer().addEventListener("keydown", (e) => {
+  const t = e.target;
+  if (e.key === " " && t.matches && t.matches('.leaflet-control a[role="button"], .leaflet-control a[href="#"]')) {
+    e.preventDefault();
+    t.click();
+  }
+});
 const street = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
   maxZoom: 18,
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
@@ -670,6 +684,7 @@ $("herd-btn").addEventListener("click", () => {
   map.on("click", onHerdMapClick);
 });
 $("herd-cancel").addEventListener("click", closeHerdForm);
+$("herd-center-btn").addEventListener("click", () => setHerdPin(map.getCenter()));
 herdForm.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeHerdForm(); $("herd-btn").focus(); } });
 
 herdForm.addEventListener("submit", async (e) => {
@@ -818,7 +833,9 @@ function setPin(latlng) {
   if (pin) pin.setLatLng(latlng);
   else {
     pin = L.marker(latlng, { draggable: true, icon: new L.Icon.Default({ className: "report-pin" }), title: "Your sighting" }).addTo(map);
-    pin.bindTooltip("Your sighting", { permanent: true, direction: "top", offset: [0, -38], className: "report-pin-label" });
+    // The offset puts the label's arrow just above the pin, centered: Leaflet's default icon
+    // anchors tooltips 16px right of its tip and 28px up. Checked in tests/qa-leftovers.check.js.
+    pin.bindTooltip("Your sighting", { permanent: true, direction: "top", offset: [-15, -15], className: "report-pin-label" });
     pin.on("dragend", () => setPin(pin.getLatLng()));
     pin.on("click", removePin);
     if (phoneLayout()) showHint("Pin placed. Scroll down to fill in the details.", 5000);
@@ -897,6 +914,11 @@ async function shrinkPhoto(file) {
   return new Promise((res) => c.toBlob(res, "image/jpeg", 0.82));
 }
 form.addEventListener("keydown", (e) => { if (e.key === "Escape") { clearPhoto(); closeForm(); $("pick-btn").focus(); } });
+
+// Keyboard users can move the map with the arrow keys (or search for a place), then pin its center.
+$("center-btn").addEventListener("click", () => {
+  if (setPin(map.getCenter())) $("pick-info").textContent += " Placed at the center of the map.";
+});
 
 $("gps-btn").addEventListener("click", () => {
   if (!navigator.geolocation) { $("pick-info").textContent = "Your browser can't share location."; return; }

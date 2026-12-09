@@ -420,6 +420,7 @@ font[style*="background-color"] { background-color: transparent !important; box-
 .section.compact { padding: 52px 0; }
 .sources-section h2:not(.sub) { font-size: 1.4rem; }
 .sources-section .sources { font-size: 0.92rem; color: var(--muted); max-width: var(--text-width); }
+.sources-section .sources-sub { font-size: 1rem; margin: 18px 0 6px; }
 /* A row of cards with every card still hidden takes no space */
 .cards:not(:has(> :not([hidden]))) { display: none; }
 

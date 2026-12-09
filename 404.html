@@ -52,6 +52,16 @@
     </div>
   </footer>
 
+  <script>
+    // This page loads no database code, so check the browser's saved sign-in instead: Supabase
+    // keeps it under an "sb-...-auth-token" key, and demo mode under "phragDemoMember".
+    try {
+      const keys = Object.keys(localStorage);
+      if (keys.some((k) => k === "phragDemoMember" || /^sb-.+-auth-token$/.test(k))) {
+        document.querySelector(".nav-account").textContent = "My account";
+      }
+    } catch (e) { /* storage blocked: keep "Sign in" */ }
+  </script>
   <script src="script.js"></script>
   <script src="translate.js"></script>
 </body>

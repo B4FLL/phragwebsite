@@ -32,7 +32,14 @@ function h(tag, props, ...kids) {
   return e;
 }
 const badge = () => h("span", { className: "badge-expert", title: "Approved Phragmites expert" }, "✓ Expert");
-const when = (iso) => new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+const DATE_STYLE = { year: "numeric", month: "short", day: "numeric" };
+const when = (iso) => new Date(iso).toLocaleDateString(undefined, DATE_STYLE);
+// A date-only "2026-10-30" (the day a photo was taken), shown the same way as comment dates.
+// Read as a local date: new Date("2026-10-30") would be midnight UTC, the evening before in Utah.
+const day = (ymd) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd || "");
+  return m ? new Date(+m[1], m[2] - 1, +m[3]).toLocaleDateString(undefined, DATE_STYLE) : ymd || "";
+};
 
 // ---------- Data access ----------
 const DEMO_POSTS = "phragPosts", DEMO_COMMENTS = "phragComments";
@@ -139,12 +146,12 @@ const store = {
       const posts = readDemo(DEMO_POSTS).filter((p) => p.status === "hidden")
         .map((p) => ({ table: "posts", id: p.id, who: p.author_name, text: p.caption || "(no caption)", at: p.created_at, imageUrl: p.image_url }));
       const comments = readDemo(DEMO_COMMENTS).filter((c) => c.status === "hidden")
-        .map((c) => ({ table: "comments", id: c.id, who: c.author_name, text: c.body, at: c.created_at }));
+        .map((c) => ({ table: "comments", id: c.id, who: c.author_name, text: c.body, at: c.created_at, postId: c.post_id }));
       return [...posts, ...comments];
     }
     const [p, c] = await Promise.all([
       sb.from("posts").select("id,author_name,caption,created_at,image_path").eq("status", "hidden").order("created_at", { ascending: false }).limit(50),
-      sb.from("comments").select("id,author_name,body,created_at").eq("status", "hidden").order("created_at", { ascending: false }).limit(50),
+      sb.from("comments").select("id,post_id,author_name,body,created_at").eq("status", "hidden").order("created_at", { ascending: false }).limit(50),
     ]);
     if (p.error) throw p.error;
     if (c.error) throw c.error;
@@ -152,7 +159,7 @@ const store = {
     return [
       ...p.data.map((x) => ({ table: "posts", id: x.id, who: x.author_name, text: x.caption || "(no caption)", at: x.created_at,
         imageUrl: urls[x.image_path] || "" })),
-      ...c.data.map((x) => ({ table: "comments", id: x.id, who: x.author_name, text: x.body, at: x.created_at })),
+      ...c.data.map((x) => ({ table: "comments", id: x.id, who: x.author_name, text: x.body, at: x.created_at, postId: x.post_id })),
     ];
   },
 
@@ -224,16 +231,39 @@ async function loadFlags() {
   } catch (e) { console.error(e); }
 }
 
-async function reportItem(kind, id) {
-  const reason = prompt("Why are you reporting this? (for example: shows a person's face, isn't Phragmites, rude or spam)");
-  if (!reason || !reason.trim()) return;
-  try {
-    await store.report(kind, id, reason.trim().slice(0, 300));
-    alert("Thank you. A moderator will take a look.");
-  } catch (err) {
-    console.error(err);
-    alert(err && err.code === "23505" ? "You've already reported this." : friendly(err, "Couldn't send your report. Please try again."));
-  }
+// "Report": a small form right under the item (not a browser pop-up), with the answer shown in it.
+function reportItem(kind, id, after) {
+  const open = after.parentNode.querySelector(".report-form");
+  if (open) { open.querySelector("textarea").focus(); return Promise.resolve(); }
+  const reason = h("textarea", { rows: 2, maxLength: 300, // blank is checked below, with a clearer message
+    placeholder: "For example: shows a person's face, isn't Phragmites, rude or spam" });
+  reason.setAttribute("aria-label", "Why are you reporting this?");
+  const send = h("button", { type: "submit", className: "button small-btn" }, "Send report");
+  const cancel = h("button", { type: "button", className: "link-btn" }, "Cancel");
+  const msg = h("p", { className: "small", role: "status" });
+  const form = h("form", { className: "report-form" },
+    h("p", { className: "small" }, h("strong", {}, "Why are you reporting this?"), " A moderator will read it."),
+    reason, h("div", { className: "report-actions" }, send, cancel), msg);
+  const close = () => { form.remove(); [...after.querySelectorAll("button")].find((b) => b.textContent === "Report")?.focus(); };
+  cancel.addEventListener("click", close);
+  form.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!reason.value.trim()) { msg.textContent = "Please say why, in a few words."; reason.focus(); return; }
+    send.disabled = true;
+    try {
+      await store.report(kind, id, reason.value.trim().slice(0, 300));
+      form.replaceChildren(h("p", { className: "small", role: "status" }, "Thank you. A moderator will take a look."));
+      setTimeout(() => form.remove(), 6000);
+    } catch (err) {
+      console.error(err);
+      msg.textContent = err && err.code === "23505" ? "You've already reported this." : friendly(err, "Couldn't send your report. Please try again.");
+      send.disabled = false;
+    }
+  });
+  after.after(form);
+  reason.focus();
+  return Promise.resolve();
 }
 
 // Server rate-limit messages start with "You've"; show those, keep other errors generic.
@@ -255,6 +285,9 @@ function coordsText(p) {
 
 function renderFeed() {
   const feed = $("feed");
+  // Hiding, restoring or filtering redraws the feed: reopen the comment panels that were open.
+  const wasOpen = new Set([...feed.querySelectorAll(".post")]
+    .filter((card) => !card.querySelector(".comments").hidden).map((card) => card.id));
   feed.textContent = "";
   let list = posts.filter((p) => guess === "all" || p.id_guess === guess);
   list.forEach((p) => delete p.km);
@@ -290,7 +323,11 @@ function renderFeed() {
     appendMore(feed);
     return;
   }
-  list.forEach((p) => feed.append(renderPost(p)));
+  list.forEach((p) => {
+    const card = renderPost(p);
+    feed.append(card);
+    if (wasOpen.has(card.id)) card.querySelector(".actions button").click();
+  });
   appendMore(feed);
   // Jump to a linked post (#post-...) only when the page first opens, not on every redraw.
   if (!hashHandled) {
@@ -319,7 +356,7 @@ function renderPost(p) {
   const body = h("div", { className: "post-body" });
   if (p.caption) body.append(h("p", {}, p.caption));
   const meta = h("p", { className: "meta" },
-    `Seen ${p.taken_on} · ${coordsText(p)} · `,
+    `Seen ${day(p.taken_on)} · ${coordsText(p)} · `,
     h("a", { href: `map.html?lat=${p.lat}&lng=${p.lng}&zoom=${p.precise ? 16 : 13}` }, "View on map"),
     p.km != null ? ` · ${p.km < 10 ? p.km.toFixed(1) : Math.round(p.km)} km away` : "");
   body.append(meta, ...flagNote(p.id));
@@ -339,7 +376,7 @@ function renderPost(p) {
     if (!confirm("Delete your photo and its comments?")) return;
     await store.remove("posts", p.id, p.image_path); await reload();
   }));
-  if (me && flagsReady && !p.is_mine) actions.append(actionBtn("Report", "", () => reportItem("post", p.id)));
+  if (me && flagsReady && !p.is_mine) actions.append(actionBtn("Report", "", () => reportItem("post", p.id, actions)));
   body.append(actions);
   card.append(body, panel);
   return card;
@@ -375,13 +412,15 @@ async function renderComments(p, panel, toggle) {
       if (!confirm("Delete your comment?")) return;
       await store.remove("comments", c.id); await renderComments(p, panel, toggle);
     }));
-    if (me && flagsReady && !c.is_mine) acts.append(actionBtn("Report", "", () => reportItem("comment", c.id)));
+    if (me && flagsReady && !c.is_mine) acts.append(actionBtn("Report", "", () => reportItem("comment", c.id, acts)));
     if (acts.children.length) row.append(acts);
     panel.append(row);
   }
 
   if (!me) {
-    panel.append(h("p", { className: "small" }, h("a", { href: "login.html" }, "Sign in"), " to comment."));
+    const link = h("a", { href: "login.html" }, "Sign in");
+    link.setAttribute("data-signin", ""); // opens the sign-in panel under the header (signin-bar.js)
+    panel.append(h("p", { className: "small" }, link, " to comment."));
     return;
   }
   const name = h("input", { type: "text", maxLength: 60, placeholder: "Your name", required: true,
@@ -441,6 +480,7 @@ async function renderHidden() {
   catch (e) { console.error(e); list.textContent = "Couldn't load hidden items."; return; }
   $("hidden-count").textContent = items.length;
   list.textContent = "";
+  $("hidden-msg").textContent = "";
   if (!items.length) { list.append(h("p", { className: "small" }, "Nothing is hidden.")); return; }
   for (const it of items) {
     const row = h("div", { className: "hidden-item" });
@@ -448,7 +488,14 @@ async function renderHidden() {
     row.append(h("div", {},
       h("p", {}, h("strong", {}, it.table === "posts" ? "Photo" : "Comment"), ` by ${it.who} · ${when(it.at)}`),
       h("p", { className: "small" }, it.text)));
-    row.append(actionBtn("Restore", "", async () => { await store.restore(it.table, it.id); await reload(); }));
+    row.append(actionBtn("Restore", "", async () => {
+      await store.restore(it.table, it.id);
+      const photoHidden = it.table === "comments" && items.some((x) => x.table === "posts" && x.id === it.postId);
+      await reload();
+      $("hidden-msg").textContent = photoHidden
+        ? "Comment restored. Its photo is still hidden, so nobody will see the comment until you restore the photo too."
+        : it.table === "posts" ? "Photo restored to the public feed." : "Comment restored.";
+    }));
     list.append(row);
   }
 }

@@ -26,6 +26,8 @@ A tester went through the map page and the expert review dashboard in demo mode 
 
 ## Not changed (left for later)
 
+All of these were fixed afterwards: see [qa-leftovers.md](qa-leftovers.md).
+
 Placing a report pin with the keyboard only (it needs GPS, a photo or a click); Leaflet's buttons ignoring Space; the "Your sighting" label sitting a little above the pin; no hint that the review tabs scroll sideways on a phone; demo mode not rounding report locations (the live database view does).
 
 ## How it was checked

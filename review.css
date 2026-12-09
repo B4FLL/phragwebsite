@@ -110,3 +110,8 @@
 .rv-photo { margin: 10px 0; }
 .rv-photo img { display: block; max-width: 100%; max-height: 320px; border-radius: 8px; border: 1px solid #ddd8c8; }
 .rv-muted { color: var(--muted); font-size: 0.9rem; margin: 0; }
+
+/* Tabs that scroll sideways on a phone: fade the side with more tabs, so it's clear there are more. */
+.rv-tabs.more-right { -webkit-mask-image: linear-gradient(to right, #000 80%, transparent); mask-image: linear-gradient(to right, #000 80%, transparent); }
+.rv-tabs.more-left { -webkit-mask-image: linear-gradient(to left, #000 80%, transparent); mask-image: linear-gradient(to left, #000 80%, transparent); }
+.rv-tabs.more-left.more-right { -webkit-mask-image: linear-gradient(to right, transparent, #000 20%, #000 80%, transparent); mask-image: linear-gradient(to right, transparent, #000 20%, #000 80%, transparent); }

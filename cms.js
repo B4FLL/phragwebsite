@@ -457,8 +457,18 @@
         fig.appendChild(x);
       }
       fig.tabIndex = 0;
+      labelPhotoBox(fig);
     }
     for (const a of root.querySelectorAll("[data-edit-url]")) { a.tabIndex = 0; a.title = "Click to set the web address"; }
+  }
+
+  // While editing, a photo box acts as a button: tell screen readers so, and what pressing it does.
+  function labelPhotoBox(fig) {
+    fig.setAttribute("role", "button");
+    const what = fig.classList.contains("has-image") ? "Change photo" : "Add a photo";
+    const img = fig.querySelector("img");
+    const about = (fig.classList.contains("has-image") && img && img.alt) || fig.dataset.alt || "";
+    fig.setAttribute("aria-label", about ? `${what}: ${about}` : what);
   }
 
   // Instructions for what this page actually has (some pages only have the footer's social links).
@@ -514,6 +524,7 @@
     for (const k of Object.keys(pending)) delete pending[k];
     for (const k of Object.keys(pendingUrls)) delete pendingUrls[k];
     for (const a of urlEls) { a.removeAttribute("tabindex"); a.removeAttribute("title"); }
+    for (const fig of imgEls) { fig.removeAttribute("tabindex"); fig.removeAttribute("role"); fig.removeAttribute("aria-label"); }
     window.removeEventListener("beforeunload", warnUnsaved);
     hideEmpty();
     setBar();
@@ -599,8 +610,14 @@
       if (!file) return;
       if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { status.textContent = "Please choose a JPG, PNG or WebP photo."; return; }
       if (file.size > 25 * 1024 * 1024) { status.textContent = "That photo is too large (over 25 MB)."; return; }
-      const alt = prompt("Describe this photo for people who can't see it (a short sentence):", fig.dataset.alt || "");
+      let alt = prompt("Describe this photo for people who can't see it (a short sentence):", fig.dataset.alt || "");
       if (alt === null) return;
+      // A blank description leaves screen-reader users with nothing: ask once more before accepting it.
+      if (!alt.trim()) {
+        alt = prompt("A description helps people who use screen readers know what the photo shows. " +
+          "For example: \"Our team testing a GPS collar on a cow\". Add one, or leave it blank to skip:", "");
+        if (alt === null) return;
+      }
       try {
         const blob = await shrink(file);
         pending[fig.dataset.editImg] = { blob, alt: alt.trim().slice(0, 300) };
@@ -608,7 +625,10 @@
         img.src = URL.createObjectURL(blob);
         img.alt = alt;
         fig.classList.add("has-image");
-        status.textContent = "Photo ready. Press Save changes to publish it.";
+        labelPhotoBox(fig);
+        status.textContent = alt.trim()
+          ? "Photo ready. Press Save changes to publish it."
+          : "Photo ready, with no description. Choose it again to add one, or press Save changes to publish it.";
       } catch (e) {
         console.error(e);
         status.textContent = "Couldn't read that photo. Try a different one.";
@@ -620,6 +640,7 @@
   function removePhoto(fig) {
     pending[fig.dataset.editImg] = null;
     showImage(fig, null);
+    labelPhotoBox(fig);
     status.textContent = "Photo removed. Press Save changes to publish.";
   }
 

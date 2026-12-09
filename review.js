@@ -509,7 +509,18 @@
     e.preventDefault();
     const next = tabs[(at + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length];
     next.focus(); next.click();
+    next.scrollIntoView({ block: "nearest", inline: "nearest" });
   });
+  // On a narrow phone the tabs scroll sideways: fade the edge that has more tabs past it.
+  const tabBar = document.querySelector(".rv-tabs");
+  const fadeTabs = () => {
+    const more = tabBar.scrollWidth - tabBar.clientWidth;
+    tabBar.classList.toggle("more-right", more > 1 && tabBar.scrollLeft < more - 1);
+    tabBar.classList.toggle("more-left", more > 1 && tabBar.scrollLeft > 1);
+  };
+  tabBar.addEventListener("scroll", fadeTabs, { passive: true });
+  const tabSizes = new ResizeObserver(fadeTabs); // the bar, and each tab as its count changes
+  [tabBar, ...tabBar.children].forEach((el) => tabSizes.observe(el));
   for (const id of ["search", "guess", "sort"]) $(id).addEventListener("input", () => { shownLimit = PAGE_SIZE; renderList(); renderDetail(); });
   $("more-btn").addEventListener("click", () => { shownLimit += PAGE_SIZE; renderList(); });
   $("select-all").addEventListener("change", (e) => {

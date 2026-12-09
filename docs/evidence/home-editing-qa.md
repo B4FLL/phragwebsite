@@ -23,6 +23,8 @@ A tester went through the home page, in-page editing, the language button and ev
 
 ## Not changed (left for later)
 
+All of these were fixed afterwards: see [qa-leftovers.md](qa-leftovers.md).
+
 Two editors adding a box at the same moment was fixed afterwards: see [two-editors.md](two-editors.md). Still open: no nudge for a blank photo description; photo boxes have no screen-reader role while editing; the 404 page always says "Sign in"; the three grazing sources aren't in the main Sources list.
 
 ## How it was checked

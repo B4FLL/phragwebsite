@@ -86,6 +86,18 @@
     tick();
   });
 
+  // Other "Sign in" links marked data-signin (e.g. "Sign in to comment" in Neighborhood) open
+  // this same panel, since the Members page is worded for the team. Without this script, or
+  // when signed in, they stay plain links to the Members page.
+  document.addEventListener("click", (e) => {
+    const link = e.target.closest && e.target.closest("a[data-signin]");
+    if (!link || signedIn !== false || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    setOpen(true);
+    header.scrollIntoView({ block: "nearest" });
+    input.focus();
+  });
+
   // Label the button to match who is here, and close the panel right after a sign-in.
   async function refresh() {
     let member = null;

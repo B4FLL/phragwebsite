@@ -79,3 +79,12 @@ select.chip { appearance: auto; }
 .empty-start { background: #fff; border: 2px dashed #cfc9b4; border-radius: var(--radius); padding: 32px 20px; }
 .empty-start h2 { margin: 0 0 8px; font-size: 1.3rem; }
 .empty-start p { margin: 6px auto; max-width: 440px; }
+
+/* "Report" opens this small form under the item instead of a browser pop-up. */
+.report-form { margin: 8px 0 4px; padding: 10px 12px; background: #fdf7ee; border: 1px solid #ecdcc0; border-radius: 8px; }
+.report-form p { margin: 0 0 6px; }
+.report-form textarea { width: 100%; box-sizing: border-box; font: inherit; }
+.report-actions { display: flex; align-items: center; gap: 14px; margin-top: 6px; }
+.report-actions .button { margin: 0; padding: 7px 14px; font-size: 0.9rem; }
+#hidden-msg:empty { display: none; }
+#hidden-msg { margin: 8px 0 0; font-weight: 600; color: var(--green-dark); }

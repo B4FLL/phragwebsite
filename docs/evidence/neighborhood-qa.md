@@ -24,6 +24,8 @@ A tester went through the Neighborhood page, sign-in and moderation in demo mode
 
 ## Not changed (left for later)
 
+All of these except demo-only storage were fixed afterwards: see [qa-leftovers.md](qa-leftovers.md).
+
 Sign-in links on the Neighborhood page go to the Members page, whose wording targets the team; reporting uses the browser's built-in `prompt`/`alert`; restoring a comment whose photo is still hidden gives no feedback; hiding or restoring redraws the feed and closes open comment panels; photos show dates as `2026-10-30` while comments show `Nov 2, 2026`; demo-only storage limits. The map's report and herd forms have the same UTC date bug; that is being fixed with the map findings.
 
 ## How it was checked

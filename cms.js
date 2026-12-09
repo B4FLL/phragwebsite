@@ -13,6 +13,7 @@
   const { cfg, demo, sb, getMember } = window.phrag;
   const STORE_KEY = "phragContent";   // demo mode only
   const HISTORY_KEY = "phragContentHistory";   // demo mode only
+  const FLASH_KEY = "phragCmsFlash";   // a message to show after the page reloads itself
   const BUCKET = "site-images";
   // These lists are rebuilt (collect) whenever a box is added or removed.
   let textEls = [], imgEls = [], urlEls = [];
@@ -223,9 +224,13 @@
   }
 
   // ---------- Saving ----------
-  async function writeContent(rows) {
+  // newKeys: keys of boxes added in this editing session. They are inserted, never overwritten, so
+  // two editors who both added "expert 7" can't replace each other's box (see save()).
+  class TakenError extends Error { constructor() { super("box number already taken"); this.taken = true; } }
+  async function writeContent(rows, newKeys = new Set()) {
     if (demo) {
       const all = JSON.parse(localStorage.getItem(STORE_KEY) || "{}");
+      if (rows.some((r) => newKeys.has(r.key) && r.key in all)) throw new TakenError();
       rows.forEach((r) => (all[r.key] = r.value));
       localStorage.setItem(STORE_KEY, JSON.stringify(all));
       // Mirror the database trigger: every save is also kept as a history entry.
@@ -234,8 +239,71 @@
       localStorage.setItem(HISTORY_KEY, JSON.stringify(hist.slice(-200)));
       return;
     }
-    const { error } = await sb.from("site_content").upsert(rows, { onConflict: "key" });
-    if (error) throw error;
+    const fresh = rows.filter((r) => newKeys.has(r.key)), rest = rows.filter((r) => !newKeys.has(r.key));
+    if (fresh.length) {
+      // One insert statement: all of the new boxes are saved, or (on a duplicate) none are.
+      const { error } = await sb.from("site_content").insert(fresh);
+      if (error && error.code === "23505") throw new TakenError();
+      if (error) throw error;
+    }
+    if (rest.length) {
+      const { error } = await sb.from("site_content").upsert(rest, { onConflict: "key" });
+      if (error) throw error;
+    }
+  }
+
+  // ---------- Two editors adding a box at the same time ----------
+  // Each page numbers a new box as "the highest number I can see + 1", so two editors can both add
+  // expert-7. Before saving, a new box whose number someone else has saved since is moved to the
+  // next free number; both boxes are kept.
+  const numberIn = (g, key) => { const m = g.re.exec(key); return m ? Number(m[1]) : null; };
+  // Every key inside a box: the box itself and anything in it.
+  const keysIn = (item) => [item, ...item.querySelectorAll("*")].flatMap((el) => KEY_ATTRS.filter((a) => el.hasAttribute(a)).map((a) => el.getAttribute(a)));
+  async function savedNumbers(g) {
+    let keys;
+    if (demo) keys = Object.keys(JSON.parse(localStorage.getItem(STORE_KEY) || "{}"));
+    else {
+      const { data, error } = await sb.from("site_content").select("key").like("key", g.prefix + "-%");
+      if (error) throw error;
+      keys = data.map((r) => r.key);
+    }
+    return new Set(keys.map((k) => numberIn(g, k)).filter((n) => n !== null));
+  }
+  // Renames every key in `item` from number `from` to `to`, and moves anything waiting to be saved.
+  function renumber(g, item, from, to) {
+    const re = new RegExp("^" + escapeRe(g.prefix) + "-" + from + "(?=-|$)");
+    const moved = {};
+    for (const el of [item, ...item.querySelectorAll("*")]) {
+      for (const a of KEY_ATTRS) {
+        if (!el.hasAttribute(a)) continue;
+        const oldKey = el.getAttribute(a), newKey = oldKey.replace(re, g.prefix + "-" + to);
+        if (oldKey === newKey) continue;
+        el.setAttribute(a, newKey);
+        moved[oldKey] = newKey;
+        for (const store of [original, pending, pendingUrls]) if (oldKey in store) { store[newKey] = store[oldKey]; delete store[oldKey]; }
+      }
+      if (el.hasAttribute("data-edit-img") && el.dataset.alt) el.dataset.alt = el.dataset.alt.replace(/\d+$/, String(to));
+    }
+    return moved;
+  }
+  // Moves this session's new boxes off numbers that are already saved. Returns old key -> new key.
+  async function claimFreeNumbers() {
+    const moved = {};
+    for (const g of groups) {
+      const fresh = itemsOf(g).filter((it) => it.dataset.fresh && !isBlank(it));   // blank new boxes are dropped anyway
+      if (!fresh.length) continue;
+      const taken = await savedNumbers(g);
+      for (const it of itemsOf(g)) if (!it.dataset.fresh) for (const k of keysIn(it)) { const n = numberIn(g, k); if (n !== null) taken.add(n); }
+      for (const it of fresh) {
+        const n = keysIn(it).map((k) => numberIn(g, k)).find((x) => x !== null);
+        if (n === undefined || !taken.has(n)) { if (n !== undefined) taken.add(n); continue; }
+        const to = Math.max(...taken) + 1;
+        Object.assign(moved, renumber(g, it, n, to));
+        taken.add(to);
+      }
+    }
+    if (Object.keys(moved).length) collect();
+    return moved;
   }
 
   const toDataUrl = (blob) =>
@@ -428,6 +496,7 @@
     const btn = mk(`+ Add another ${g.label}`, "cms-add", () => {
       const item = addItem(g);
       if (!item) { status.textContent = `This list is full (${MAX_ITEMS} boxes at most).`; return; }
+      item.dataset.fresh = "1";   // new this session: its number is checked again when saving
       makeEditable(item);
       hideEmpty();
       status.textContent = `New ${g.label} box added. Fill it in, then press Save changes. A box left blank disappears.`;
@@ -473,7 +542,9 @@
         ...textEls.filter((el) => norm(el.textContent) !== original[el.dataset.edit]).map((el) => el.dataset.edit),
         ...Object.keys(pending), ...Object.keys(pendingUrls),
       ];
-      const clash = await changedByOthers(touched);
+      const freshKeys = () => new Set([...document.querySelectorAll("[data-fresh]")].flatMap(keysIn));
+      // New boxes can't clash with an edit; a number someone else took is handled below.
+      const clash = await changedByOthers(touched.filter((k) => !freshKeys().has(k)));
       if (clash.length && !confirm(`Someone else changed ${clash.length} of these items since you opened the page (${clash.slice(0, 5).join(", ")}${clash.length > 5 ? ", …" : ""}).\n\nSave anyway and replace their version? (Theirs stays in Previous versions.)\n\nCancel keeps your edits so you can copy them, then reload the page to see theirs.`)) {
         status.textContent = "Not saved: someone else edited this page first.";
         return;
@@ -489,7 +560,22 @@
         rows.push({ key, value: JSON.stringify({ url, alt: p.alt }) });
       }
       for (const [key, value] of Object.entries(pendingUrls)) rows.push({ key, value });
-      if (rows.length) { await writeContent(rows); await refreshStamps(rows.map((r) => r.key)); }
+      let renumbered = false;
+      for (let attempt = 1; rows.length; attempt++) {
+        const moved = await claimFreeNumbers();
+        if (Object.keys(moved).length) { renumbered = true; rows.forEach((r) => { if (moved[r.key]) r.key = moved[r.key]; }); }
+        try { await writeContent(rows, freshKeys()); break; }
+        catch (err) { if (!err.taken || attempt >= 3) throw err; /* someone saved the same number just now: go round again */ }
+      }
+      if (rows.length) await refreshStamps(rows.map((r) => r.key));
+      document.querySelectorAll("[data-fresh]").forEach((it) => delete it.dataset.fresh);
+      if (renumbered) {
+        // The other editor's box belongs between ours and the boxes before it: reload to show both in order.
+        try { sessionStorage.setItem(FLASH_KEY, "Saved. Another editor added a box to the same list at the same time, so yours got the next number. Both are kept."); } catch (e) {}
+        stopEditing();
+        location.reload();
+        return;
+      }
       const saved = Object.fromEntries(Object.entries(original));
       rows.forEach((r) => (saved[r.key] = r.value));
       stopEditing();
@@ -613,7 +699,10 @@
     apply(content);
     try {
       const member = await getMember();
-      if (member && member.isEditor) { bar.hidden = false; setBar(); }
+      if (member && member.isEditor) {
+        bar.hidden = false; setBar();
+        try { const flash = sessionStorage.getItem(FLASH_KEY); if (flash) { status.textContent = flash; sessionStorage.removeItem(FLASH_KEY); } } catch (e) {}
+      }
       else if (member && member.roleError) {
         // Signed in, but the access check itself failed. Say so rather than hiding editing silently.
         bar.hidden = false;

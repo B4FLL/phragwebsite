@@ -23,7 +23,7 @@ A tester went through the home page, in-page editing, the language button and ev
 
 ## Not changed (left for later)
 
-Two editors adding a box at the same moment get the same number (in connected mode the edit-conflict warning should appear, but "Save anyway" replaces rather than keeping both); no nudge for a blank photo description; photo boxes have no screen-reader role while editing; the 404 page always says "Sign in"; the three grazing sources aren't in the main Sources list.
+Two editors adding a box at the same moment was fixed afterwards: see [two-editors.md](two-editors.md). Still open: no nudge for a blank photo description; photo boxes have no screen-reader role while editing; the 404 page always says "Sign in"; the three grazing sources aren't in the main Sources list.
 
 ## How it was checked
 

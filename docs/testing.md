@@ -21,6 +21,7 @@ The site has no automated test suite. Changes are checked by hand or with one-of
 | 2026-12-08 | Language picker: translate the whole site, including editors' saved text | [evidence/translate.md](evidence/translate.md) |
 | 2026-12-08 | Neighborhood fixes from the QA pass: photo date, Utah date, blank names, long words, comment moderation, labels | [evidence/neighborhood-qa.md](evidence/neighborhood-qa.md) |
 | 2026-12-08 | Map and review fixes from the QA pass: Utah dates, CSV longitudes, compass, two experts at once, Escape, phone scrolling | [evidence/map-qa.md](evidence/map-qa.md) |
+| 2026-12-08 | Home page, editing and language fixes from the QA pass | [evidence/home-editing-qa.md](evidence/home-editing-qa.md) |
 
 Screenshots used by the evidence files are in [testing/](testing/). To add an entry, create `evidence/<fix-name>.md` and add a row above.
 

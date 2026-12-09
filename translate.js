@@ -70,6 +70,13 @@
 
   function choose(code) {
     if (code === current()) return;
+    // Unsaved page edits (cms.js) would be lost by the reload. Ask here, before anything changes,
+    // so choosing to stay keeps both the edits and the current language.
+    const editor = window.phragEditor;
+    if (editor && editor.hasUnsavedChanges()) {
+      if (!confirm("You have unsaved changes on this page. Switch language and lose them?")) return;
+      editor.discardChanges();
+    }
     setCookie(code === "en" ? "" : "/en/" + code);
     location.reload();
   }
@@ -82,6 +89,7 @@
   const ICON_GLOBE = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9M12 3c-2.5 2.6-3.8 5.6-3.8 9s1.3 6.4 3.8 9"/></svg>';
   const ICON_CHEVRON = '<svg class="lang-chev" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
   const htmlLang = (code) => (code === "iw" ? "he" : code);
+  const plain = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();   // "Español" -> "espanol"
   const nav = document.querySelector(".site-nav");
   if (nav) {
     const wrap = document.createElement("div");
@@ -141,12 +149,12 @@
       b.addEventListener("click", () => choose(code));
       li.appendChild(b);
       list.appendChild(li);
-      return { li, b, text: (native + " " + english + " " + code).toLowerCase() };
+      return { li, b, text: plain(native + " " + english + " " + code) };
     });
 
     const visible = () => items.filter((i) => !i.li.hidden).map((i) => i.b);
     search.addEventListener("input", () => {
-      const q = search.value.trim().toLowerCase();
+      const q = plain(search.value.trim());
       for (const i of items) i.li.hidden = !!q && !i.text.includes(q);
       empty.hidden = visible().length > 0;
     });
@@ -168,6 +176,7 @@
     }
     toggle.addEventListener("click", () => (panel.hidden ? open() : close(false)));
     document.addEventListener("click", (e) => { if (!wrap.contains(e.target)) close(false); });
+    wrap.addEventListener("focusout", (e) => { if (e.relatedTarget && !wrap.contains(e.relatedTarget)) close(false); });
 
     // Keyboard: Enter in the search picks the first match, arrows move through the list,
     // Escape closes the card (and only the card, not the phone menu around it).
@@ -186,6 +195,19 @@
   }
 
   if (lang === "en") return;
+
+  const inner = document.querySelector(".header-inner");
+  function fitMenu() {
+    if (!inner) return;
+    const root = document.documentElement;
+    root.classList.remove("nav-tight");
+    if (window.matchMedia("(min-width: 941px)").matches && inner.scrollWidth > inner.clientWidth + 1) root.classList.add("nav-tight");
+  }
+  // Google changes the words after load (and the menu with them), so check again when it does.
+  let fitTimer = null;
+  const refit = () => { clearTimeout(fitTimer); fitTimer = setTimeout(fitMenu, 150); };
+  window.addEventListener("resize", refit);
+  if (inner) new MutationObserver(refit).observe(inner, { subtree: true, characterData: true, childList: true });
 
   // Right-to-left languages: flip the page, but keep maps and the editor bar left-to-right so
   // their controls stay where they belong (styles.css).

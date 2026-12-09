@@ -80,6 +80,12 @@
   // Empty list items, and empty optional cards and sections, stay hidden from visitors. A block
   // marked data-optional shows once it has some text (a section heading alone doesn't count)
   // or a photo.
+  // Text counts as filled in when it isn't blank; a box marked data-number also needs a number above 0.
+  const filled = (e) => {
+    const t = e.textContent.trim();
+    if (!t) return false;
+    return !e.hasAttribute("data-number") || Number(t.replace(/[,\s]/g, "")) !== 0;
+  };
   function hideEmpty() {
     document.querySelectorAll("li[data-edit]").forEach((li) => {
       li.hidden = !editing && !li.textContent.trim();
@@ -89,7 +95,7 @@
       li.hidden = !editing && !safeLink(a.getAttribute("href"));
     }
     document.querySelectorAll("[data-optional]").forEach((box) => {
-      const any = [...box.querySelectorAll("[data-edit]:not(h2)")].some((e) => e.textContent.trim()) ||
+      const any = [...box.querySelectorAll("[data-edit]:not(h2)")].some(filled) ||
         !!box.querySelector(".slot.has-image");
       box.hidden = !editing && !any;
     });
@@ -140,7 +146,11 @@
         el.removeAttribute("contenteditable");
         // A prompt for editors, from the column heading when there is one (the comparison table).
         if (!el.dataset.hint && el.dataset.label) el.dataset.hint = el.dataset.label;
-        if (!el.dataset.hint && el.matches("th")) el.dataset.hint = "Name";
+        if (!el.dataset.hint && el.matches("th")) {
+          const table = g.box.closest("table");   // the new row isn't on the page yet, so ask the list
+          const head = table && table.querySelector("thead th");
+          el.dataset.hint = head ? head.textContent.trim() : "Name";
+        }
       }
       if (el.hasAttribute("data-edit-img")) {
         el.classList.remove("has-image");
@@ -327,11 +337,12 @@
     historyBox.textContent = "Loading…";
     try {
       const keys = new Set([...textEls.map((e) => e.dataset.edit), ...imgEls.map((f) => f.dataset.editImg), ...urlEls.map((a) => a.dataset.editUrl)]);
+      const onThisPage = (key) => keys.has(key) || groups.some((g) => g.re.test(key));   // incl. removed added boxes
       // Skip entries that match what is shown now, and repeats of the same value.
       const seen = new Set();
       const items = (await readHistory()).filter((r) => {
         const id = r.key + "\u0000" + r.value;
-        if (!keys.has(r.key) || r.value === original[r.key] || seen.has(id)) return false;
+        if (!onThisPage(r.key) || r.value === (original[r.key] || "") || seen.has(id)) return false;
         seen.add(id);
         return true;
       }).slice(0, 15);
@@ -347,6 +358,7 @@
           try {
             await writeContent([{ key: r.key, value: r.value }]);
             await refreshStamps([r.key]);
+            growTo({ [r.key]: r.value });   // a removed added box comes back first
             apply({ ...original, [r.key]: r.value });
             status.textContent = "Restored.";
             historyBox.hidden = true;
@@ -381,6 +393,18 @@
     for (const a of root.querySelectorAll("[data-edit-url]")) { a.tabIndex = 0; a.title = "Click to set the web address"; }
   }
 
+  // Instructions for what this page actually has (some pages only have the footer's social links).
+  function editHelp() {
+    const phone = window.matchMedia("(max-width: 600px)").matches;
+    const parts = [];
+    if (textEls.length) parts.push(phone ? "dashed text" : "any dashed text to edit it");
+    if (imgEls.length) parts.push(phone ? "a photo box" : "a photo box to add a photo");
+    if (urlEls.length) parts.push(phone ? "a social link" : "a social link name to set its address");
+    let msg = (phone ? "Tap " : "Click ") + parts.join(parts.length > 2 ? ", " : " or ").replace(/, ([^,]*)$/, ", or $1") + (phone ? " to edit." : ".");
+    if (groups.length && !phone) msg += " Use the + Add another buttons for more boxes.";
+    return msg;
+  }
+
   function startEditing() {
     // A translated page shows Google's words, not the English text, so saving would overwrite
     // the English with the translation. Editing happens in English only (translate.js).
@@ -394,7 +418,7 @@
     document.body.classList.add("editing");
     makeEditable(document.body);
     hideEmpty();
-    status.textContent = "Click any dashed text to edit it, a photo box to add a photo, or a social link name to set its address. Use the + Add another buttons for more boxes.";
+    status.textContent = editHelp();
     setBar();
     window.addEventListener("beforeunload", warnUnsaved);
   }
@@ -546,6 +570,11 @@
   }
   wire();
 
+  // Clearing a box with the keyboard can leave a stray <br>, which hides its "(empty)" hint.
+  document.addEventListener("input", (e) => {
+    if (editing && e.target.matches && e.target.matches("[data-edit]") && !e.target.textContent.trim() && e.target.innerHTML !== "") e.target.innerHTML = "";
+  });
+
   // Keep every text slot to plain text on one paragraph.
   document.addEventListener("keydown", (e) => {
     if (!editing || !e.target.matches || !e.target.matches("[data-edit]")) return;
@@ -559,6 +588,21 @@
   });
   document.addEventListener("drop", (e) => {
     if (editing && e.target.matches && e.target.matches("[data-edit]")) e.preventDefault();
+  });
+
+  // For translate.js: switching language reloads the page, so it asks first when there are unsaved edits.
+  window.phragEditor = {
+    hasUnsavedChanges: () => editing && isDirty(),
+    discardChanges: () => window.removeEventListener("beforeunload", warnUnsaved),
+  };
+
+  window.addEventListener("phrag:member-changed", async () => {
+    let member = null;
+    try { member = await getMember(); } catch (e) { console.error(e); }
+    if (member && member.isEditor) { bar.hidden = false; setBar(); return; }
+    if (editing) stopEditing();
+    bar.hidden = true;
+    padForBar();
   });
 
   // ---------- Start up ----------

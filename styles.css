@@ -252,6 +252,13 @@ h2.sub { font-size: 1.17em; margin: 1em 0; }
 .cms-history-row:last-child { border-bottom: 0; }
 .cms-history-row span { overflow-wrap: anywhere; min-width: 0; }
 .cms-status { font-size: 0.9rem; color: #e6efe8; }
+/* Phones: while editing, keep the bar slim (short instructions, no Members link) so it doesn't
+   cover a quarter of the screen. */
+@media (max-width: 600px) {
+  .editing .cms-bar { gap: 8px; padding: 8px 12px; }
+  .editing .cms-bar a { display: none; }
+  .editing .cms-bar .cms-status { flex-basis: 100%; font-size: 0.82rem; line-height: 1.35; }
+}
 
 .editing [data-edit] { outline: 2px dashed var(--tan); outline-offset: 3px; cursor: text; min-height: 1em; }
 .editing [data-edit]:focus { outline: 2px solid var(--green); background: rgba(255, 251, 232, 0.9); color: var(--text); }
@@ -308,6 +315,12 @@ h2.sub { font-size: 1.17em; margin: 1em 0; }
 .lang-en { font-size: 0.78rem; color: var(--muted); }
 .lang-empty { margin: 4px 20px 12px; font-size: 0.9rem; color: var(--muted); }
 .lang-note { margin: 0; padding: 8px 14px; font-size: 0.78rem; color: var(--muted); background: var(--bg); border-top: 1px solid var(--bg-alt); }
+/* Some translations make the menu too wide for the header (translate.js adds .nav-tight): tighter
+   gaps, slightly smaller text, and the language button shows just its globe. */
+.nav-tight .site-nav { gap: 12px; }
+.nav-tight .site-nav a { font-size: 0.88rem; }
+.nav-tight .lang-label, .nav-tight .lang-chev { display: none; }
+.nav-tight .header-inner { gap: 16px; }
 @media (max-width: 940px) {
   .lang-menu { align-self: stretch; margin-top: 8px; }
   .lang-toggle { padding: 6px 14px 6px 12px; }

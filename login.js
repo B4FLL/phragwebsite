@@ -8,6 +8,8 @@ async function render() {
   const member = await getMember();
   // The menu's account button. This page keeps it current itself, since it signs people in and out.
   document.querySelector(".nav-account").textContent = member ? "My account" : "Sign in";
+  // Let the page editor (cms.js) show or hide its bar to match, without a reload.
+  window.dispatchEvent(new Event("phrag:member-changed"));
   $("signed-out").hidden = !!member;
   $("signed-in").hidden = !member;
   if (!member) return;

@@ -252,11 +252,11 @@ h2.sub { font-size: 1.17em; margin: 1em 0; }
 .cms-history-row:last-child { border-bottom: 0; }
 .cms-history-row span { overflow-wrap: anywhere; min-width: 0; }
 .cms-status { font-size: 0.9rem; color: #e6efe8; }
-/* Phones: while editing, keep the bar slim (short instructions, no Members link) so it doesn't
-   cover a quarter of the screen. */
+/* Phones: keep the bar to one slim row (short instructions, no Members link; "My account" is in
+   the menu) so it doesn't cover a quarter of the screen. */
 @media (max-width: 600px) {
-  .editing .cms-bar { gap: 8px; padding: 8px 12px; }
-  .editing .cms-bar a { display: none; }
+  .cms-bar { gap: 8px; padding: 8px 12px; }
+  .cms-bar a { display: none; }
   .editing .cms-bar .cms-status { flex-basis: 100%; font-size: 0.82rem; line-height: 1.35; }
 }
 
@@ -336,6 +336,12 @@ font[style*="background-color"] { background-color: transparent !important; box-
 /* Expert photos on the Experts cards */
 .expert-photo { margin: 0 0 12px; }
 .expert-photo img { width: 96px; height: 96px; object-fit: cover; border-radius: 50%; }
+/* An expert without a photo gets a plain placeholder circle, so names line up across the row. */
+body:not(.editing) .cards .expert-photo:not(.has-image) {
+  display: block !important; width: 96px; height: 96px; border-radius: 50%;
+  background: #e3e9e0 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E%3Ccircle cx='48' cy='38' r='16' fill='%23a9b8a6'/%3E%3Cpath d='M18 84c4-18 16-26 30-26s26 8 30 26' fill='%23a9b8a6'/%3E%3C/svg%3E") center / 100% no-repeat;
+}
+.expert-photo:not(.has-image) img { display: none; }
 
 /* Social links in the footer */
 .social { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; margin: 8px 0 0; padding: 0; }
@@ -408,12 +414,17 @@ font[style*="background-color"] { background-color: transparent !important; box-
 .sd-phone rect { fill: var(--green-dark); }
 .sd-phone .sd-screen { fill: #eef3ea; }
 .sd-phone .sd-mini-fence { fill: none; stroke: var(--green); stroke-width: 2; stroke-dasharray: 3 2; }
-.sd-label { font-size: 13px; fill: #3d4a40; font-family: inherit; }
-.sd-strong { font-weight: 700; fill: var(--green); }
+.sd-wrap { position: relative; }
+/* Labels sit over the drawing, centered on their spot; the bottom row has room for two lines. */
+.sd-label { position: absolute; transform: translate(-50%, -50%); max-width: 30%; text-align: center; font-size: 0.85rem; line-height: 1.2; color: #3d4a40; }
+.sd-label.sd-bottom { top: auto; bottom: 0; transform: translateX(-50%); min-height: 2.4em; display: flex; align-items: flex-start; justify-content: center; }
+.sd-label.sd-narrow { max-width: 22%; }
+.sd-strong { font-weight: 700; color: var(--green); }
+.sd-label.sd-strong { max-width: 64%; white-space: nowrap; }
 @media (max-width: 760px) {
   .solution-grid { grid-template-columns: 1fr; gap: 28px; }
   .solution-diagram { padding: 14px 10px 10px; }
-  .sd-label { font-size: 15px; } /* the drawing shrinks on phones, so its labels start larger */
+  .sd-label { font-size: 0.8rem; }
 }
 
 /* Lower home sections (Team, Sources, Contact) are short, so they get less empty space */

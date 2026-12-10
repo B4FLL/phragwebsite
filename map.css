@@ -131,7 +131,7 @@
 /* Scrolls inside itself if the map is short, so it never runs over the buttons or search box */
 .map-legend .legend-body { padding: 0 10px 8px; max-height: 36vh; overflow-y: auto; }
 /* Three small groups (kind, where it came from, other layers) instead of one long list */
-.map-legend .legend-group { margin: 6px 0 2px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.map-legend .legend-group { margin: 6px 0 2px; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 .map-legend .legend-group:first-child { margin-top: 0; }
 .map-legend ul { list-style: none; margin: 0; padding: 0; }
 .map-legend li { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
@@ -141,7 +141,7 @@
 .map-legend .sw.verified { border: 3px solid #1f3d2b; background: #c0392b; }
 .map-legend .sw.unverified { border: 3px dashed #999; background: #c0392b; }
 .map-legend .sw.faded { background: #8a8a80; opacity: 0.35; }
-.map-legend .sw.herd { background: #fff; border: 2px solid #7a4a21; font-size: 10px; line-height: 10px; text-align: center; }
+.map-legend .sw.herd { background: #fff; border: 2px solid #7a4a21; font-size: 11px; line-height: 14px; text-align: center; width: 18px; height: 18px; }
 .map-legend .sw.range { border: 2px dashed #7a4a21; background: rgba(122,74,33,.12); }
 .verified-panel, .rejected-panel { margin-top: 10px; font-size: 0.9rem; }
 .verified-panel summary, .rejected-panel summary { cursor: pointer; font-weight: 600; }
@@ -167,6 +167,20 @@
 
 /* Long words or pasted links in reports and herd names wrap instead of running across the map. */
 .popup, .herd-item, .queue-item { overflow-wrap: anywhere; }
+/* Long notes scroll inside the popup instead of making it taller than the map. */
+.popup { max-height: 260px; overflow-y: auto; }
+/* Popup links match the rest of the site (Leaflet's default is bright blue). */
+.leaflet-container .popup a { color: var(--green); text-decoration: underline; }
+/* While a pin form is open, record dots and photos let clicks through to the map, so the pin can
+   be placed on top of them; the new pin itself can still be dragged. */
+.picking .leaflet-interactive:not(.report-pin):not(.herd-pin) { pointer-events: none; }
+.picking { cursor: crosshair; }
+/* Shown when every kind of record is unticked. */
+.filters-empty { margin: 6px 0 0; padding: 6px 8px; border-radius: 6px; background: #fdf0ee; color: #8a2216; font-weight: 600; }
+
 /* "Share and download" is a fold between sections, which breaks the section + section rule above,
    so give the expert section its own gap and line. */
 .panel > details + section { margin-top: 24px; padding-top: 22px; border-top: 1px solid #ece8da; }
+
+/* Shown in place of the map when the map library couldn't load. */
+.map-failed { display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; background: #efece2; color: #5b2a18; font-weight: 600; }

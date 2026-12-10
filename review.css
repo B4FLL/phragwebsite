@@ -81,6 +81,7 @@
 /* Phones: the list fills the screen and a report opens over it */
 @media (max-width: 860px) {
   .rv { padding: 12px 10px 90px; }
+  .rv input[type="checkbox"] { width: 22px; height: 22px; } /* big enough to tap */
   .rv-main { grid-template-columns: minmax(0, 1fr); } /* minmax(0,…) lets long one-line notes shorten with … instead of widening the page */
   .rv-list { max-height: none; min-height: 0; }
   .rv-detail { display: none; }

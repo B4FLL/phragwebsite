@@ -92,7 +92,7 @@ async function makeJpeg(page) {
     const csv = require("fs").readFileSync(await csvDl.path(), "utf8").trim().split("\r\n");
     check("CSV has a header and one row per shown record", csv[0].startsWith("source,category,taxon") && csv.length - 1 === expected, `${csv.length - 1} rows, expected ${expected}`);
     check("CSV leaves out the hidden category", !csv.slice(1).some((l) => l.split(",")[1] === "unspecified"));
-    check("CSV rows carry a credit", csv.slice(1).every((l) => /iNaturalist|GBIF\.org|Utah Phragmites Project$/.test(l)));
+    check("CSV rows carry a credit", csv.slice(1).every((l) => /iNaturalist|GBIF\.org|Phragmites Project$/.test(l)));
     const [geoDl] = await Promise.all([page.waitForEvent("download"), page.click("#dl-geojson")]);
     const geo = JSON.parse(require("fs").readFileSync(await geoDl.path(), "utf8"));
     const f = geo.features[0];

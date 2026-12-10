@@ -213,6 +213,41 @@
   // their controls stay where they belong (styles.css).
   if (RTL.includes(lang)) document.documentElement.dir = "rtl";
 
+  // Names Google would otherwise translate word by word ("la Primera Liga LEGO"). Editors' text is
+  // plain text, so it can't carry translate="no" itself: wrap the names here, including in text
+  // the editor code puts on the page later. Editing is off while a translation is on (cms.js),
+  // so these wrappers are never saved.
+  // The spaces around a name go inside its wrapper too: Google drops a space at the edge of
+  // translated text, which ran the name into the next word ("LEAGUEPROYECTO").
+  const NAMES = / ?(?:FIRST LEGO League|Phragmites australis) ?/g;
+  function keepNames(node) {
+    if (node.nodeType === 1) { node.childNodes.forEach(keepNames); return; }
+    if (node.nodeType !== 3 || !NAMES.test(node.data)) return;
+    NAMES.lastIndex = 0;
+    const parent = node.parentElement;
+    if (!parent || parent.closest('[translate="no"], .notranslate, script, style, textarea, [contenteditable="true"]')) return;
+    const frag = document.createDocumentFragment();
+    let last = 0;
+    for (const m of node.data.matchAll(NAMES)) {
+      frag.append(node.data.slice(last, m.index));
+      const keep = document.createElement("span");
+      keep.setAttribute("translate", "no");
+      keep.className = "notranslate";
+      keep.textContent = m[0];
+      frag.append(keep);
+      last = m.index + m[0].length;
+    }
+    frag.append(node.data.slice(last));
+    node.replaceWith(frag);
+  }
+  keepNames(document.body);
+  new MutationObserver((list) => {
+    for (const m of list) {
+      if (m.type === "characterData") keepNames(m.target);
+      else m.addedNodes.forEach(keepNames);
+    }
+  }).observe(document.body, { subtree: true, childList: true, characterData: true });
+
   const box = document.createElement("div");
   box.id = "google-translate";
   box.hidden = true;

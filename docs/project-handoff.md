@@ -308,7 +308,7 @@ delete from public.reports where reporter = 'TEST DATA' and notes like 'TEST REP
 
 **Known limitations:**
 - Replaced editor photos aren't deleted from `site-images`, because Previous versions can restore them.
-- One colour pair is low contrast: tan text on the lightest green of the hero gradient calculates to about 2.8 to 1.
+- The hero's tan eyebrow text was low contrast (about 2.8 to 1); since 2026-12-10 it uses a lighter tan (4.7 to 1).
 
 **Ideas for later (not requested yet):**
 - Herd positions that change over time, or a simulated moving herd.

@@ -123,6 +123,10 @@ a {
   margin: 0;
 }
 
+/* On the hero's green, the plain tan is too faint for small text (2.8:1 on the lightest green);
+   this lighter tan is 4.7:1 there and 8.9:1 on the darkest. */
+.hero .eyebrow { color: #f0dcb4; }
+
 .lead {
   font-size: 1.15rem;
   max-width: 640px;

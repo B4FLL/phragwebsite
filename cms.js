@@ -362,7 +362,7 @@
   const cancelBtn = mk("Cancel", "", () => cancel());
   const historyBtn = mk("Previous versions", "", () => toggleHistory());
   const members = document.createElement("a");
-  members.href = "login.html"; members.textContent = "Members page";
+  members.href = "login.html"; members.textContent = "My account";
   const historyBox = document.createElement("div");
   historyBox.className = "cms-history";
   historyBox.hidden = true;

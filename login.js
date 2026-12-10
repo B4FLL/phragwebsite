@@ -8,6 +8,9 @@ async function render() {
   const member = await getMember();
   // The menu's account button. This page keeps it current itself, since it signs people in and out.
   document.querySelector(".nav-account").textContent = member ? "My account" : "Sign in";
+  // The page itself uses the same name as the button that leads here.
+  document.querySelector("main h1").textContent = member ? "My account" : "Sign in";
+  document.title = (member ? "My Account" : "Sign In") + " · Phragmites Project";
   // Let the page editor (cms.js) show or hide its bar to match, without a reload.
   window.dispatchEvent(new Event("phrag:member-changed"));
   $("signed-out").hidden = !!member;

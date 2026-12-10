@@ -156,7 +156,17 @@
         el("span", { className: "rv-row-sub" }, `Seen ${r.observed_on} · ${SIZES[r.patch_size] || r.patch_size}`),
         el("span", { className: "rv-row-sub" }, r.notes || "No notes"));
       open.addEventListener("click", () => select(r.id, true));
-      ul.append(el("li", { className: "rv-row" + (r.id === currentId ? " current" : ""), id: "row-" + r.id }, box, open));
+      const li = el("li", { className: "rv-row" + (r.id === currentId ? " current" : ""), id: "row-" + r.id }, box, open);
+      // Tabbing onto a row shows that report, so V, R, U and X act on the one that has focus
+      // (not on a report highlighted earlier). The list isn't redrawn, so focus stays put.
+      li.addEventListener("focusin", () => {
+        if (currentId === r.id) return;
+        currentId = r.id;
+        ul.querySelectorAll(".rv-row.current").forEach((x) => x.classList.remove("current"));
+        li.classList.add("current");
+        renderDetail();
+      });
+      ul.append(li);
     }
     if (!list.length) ul.append(el("li", { className: "rv-empty" },
       tab === "unverified" ? "All caught up. Nothing waiting for review." : "No reports here."));
@@ -184,6 +194,10 @@
   let detailMap = null, detailLayer = null;
   function initMap() {
     if (detailMap) return;
+    if (typeof L === "undefined") { // map library blocked: the rest of the dashboard still works
+      $("detail-map").textContent = "The map couldn't load on this network.";
+      return;
+    }
     detailMap = L.map("detail-map", { minZoom: 5 }).setView([39.3, -111.6], 7);
     const satellite = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
       { maxZoom: 18, attribution: "Tiles &copy; Esri, Maxar, Earthstar Geographics" }).addTo(detailMap);
@@ -237,6 +251,7 @@
     $("delete-btn").hidden = r.status !== "rejected";
 
     initMap();
+    if (!detailMap) return; // map library didn't load
     detailLayer.clearLayers();
     const colors = { invasive: "#c0392b", native: "#2a6fb0", unspecified: "#b5b5aa" };
     for (const p of near) {
@@ -270,9 +285,23 @@
     box.append(link);
   }
 
+  // On a phone the detail covers the list. Opening it adds a history entry, so the browser's
+  // Back button closes it instead of leaving the dashboard.
+  const phoneDetail = () => window.matchMedia("(max-width: 860px)").matches;
+  function openDetail() {
+    const d = $("detail");
+    if (d.classList.contains("open")) return;
+    d.classList.add("open");
+    if (phoneDetail()) history.pushState({ rvDetail: true }, "");
+  }
+  function closeDetail() {
+    if (history.state && history.state.rvDetail) history.back(); // popstate closes it
+    else $("detail").classList.remove("open");
+  }
+
   function select(id, openOnPhone) {
     currentId = id;
-    if (openOnPhone) $("detail").classList.add("open");
+    if (openOnPhone) openDetail();
     renderList();
     renderDetail();
     const row = $("row-" + id);
@@ -344,9 +373,10 @@
   async function decideSelected(status) {
     const chosen = visible().filter((r) => selected.has(r.id) && r.status !== status);
     if (!chosen.length || busy) return;
+    const n = chosen.length === 1 ? "1 report" : `${chosen.length} reports`;
     const question = status === "verified"
-      ? `Verify ${chosen.length} reports?\n\nVerifying tells the public an expert has checked each one.`
-      : `${status === "rejected" ? "Reject" : "Return to review"} ${chosen.length} reports?`;
+      ? `Verify ${n}?\n\nVerifying tells the public an expert has checked ${chosen.length === 1 ? "it" : "each one"}.`
+      : `${status === "rejected" ? "Reject" : "Return to review"} ${n}?`;
     if (!confirm(question)) return;
     const shared = $("bulk-note").value.trim();
     await apply(chosen.map((r) => ({ report: r, status, note: status === "unverified" ? null : shared || r.expert_note || null })));
@@ -533,7 +563,8 @@
   $("skip-btn").addEventListener("click", () => step(1));
   $("delete-btn").addEventListener("click", () => { const r = current(); if (r) deleteForever([r]); });
   $("bulk-delete").addEventListener("click", () => deleteForever(visible().filter((r) => selected.has(r.id))));
-  $("back-btn").addEventListener("click", () => $("detail").classList.remove("open"));
+  $("back-btn").addEventListener("click", closeDetail);
+  window.addEventListener("popstate", () => $("detail").classList.remove("open"));
   $("note").addEventListener("input", () => { if (currentId) drafts.set(currentId, $("note").value); });
   for (const text of QUICK_NOTES) {
     const chip = el("button", { type: "button" }, text);

@@ -8,10 +8,9 @@ const $ = (id) => document.getElementById(id);
 
 const BUCKET = "community-photos";
 const PAGE_SIZE = 100;  // photos loaded at a time; "Show more photos" asks for another page
-const UTAH = { latMin: 36.9, latMax: 42.1, lngMin: -114.1, lngMax: -108.9 };
 const ID_LABELS = { invasive: "Looks invasive", native: "Looks native", unsure: "Not sure" };
 const SAFE_PATH = /^[0-9a-f-]{36}\/[A-Za-z0-9._-]{1,80}$/;
-const inUtah = (lat, lng) => lat >= UTAH.latMin && lat <= UTAH.latMax && lng >= UTAH.lngMin && lng <= UTAH.lngMax;
+const inUtah = (lat, lng) => window.phragUtah.contains(lat, lng); // geocode.js
 
 let me = null;          // signed-in person ({ id, email, isEditor, isExpert }) or null
 let posts = [];
@@ -535,17 +534,22 @@ let pickMap = null, pin = null;
 
 function setPin(lat, lng, note) {
   if (!inUtah(lat, lng)) { $("loc-info").textContent = "That spot is outside Utah. Pick a location inside Utah."; return false; }
-  if (pin) pin.setLatLng([lat, lng]);
+  if (!pickMap) pin = { getLatLng: () => ({ lat, lng }) }; // no map library: just keep the spot
+  else if (pin) pin.setLatLng([lat, lng]);
   else {
     pin = L.marker([lat, lng], { draggable: true }).addTo(pickMap);
     pin.on("dragend", () => { const p = pin.getLatLng(); setPin(p.lat, p.lng); });
   }
-  $("loc-info").textContent = (note ? note + " " : "") + `Location: ${lat.toFixed(5)}, ${lng.toFixed(5)}. Drag the pin to adjust.`;
+  $("loc-info").textContent = (note ? note + " " : "") + `Location: ${lat.toFixed(5)}, ${lng.toFixed(5)}.` + (pickMap ? " Drag the pin to adjust." : "");
   return true;
 }
 
 function initPickMap() {
   if (pickMap) { pickMap.invalidateSize(); return; }
+  if (typeof L === "undefined") { // map library blocked: the address search and photo location still work
+    $("pick-map").textContent = "The map couldn't load on this network. Use the address search or your photo's location.";
+    return;
+  }
   pickMap = L.map("pick-map", { minZoom: 5 }).setView([39.3, -111.6], 6);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
@@ -559,7 +563,8 @@ function closeComposer() {
   $("preview").hidden = true;
   $("post-msg").textContent = "";
   addrResults.hidden = true;
-  if (pin && pickMap) { pickMap.removeLayer(pin); pin = null; }
+  if (pin && pickMap) pickMap.removeLayer(pin);
+  pin = null;
   $("loc-info").textContent = "Choose a photo and we'll use its location if it has one. You can also click the map.";
 }
 
@@ -573,7 +578,7 @@ $("share-btn").addEventListener("click", () => {
   form.taken_on.max = form.taken_on.value;
   form.author_name.value = localStorage.getItem("phragName") || "";
   initPickMap();
-  setTimeout(() => pickMap.invalidateSize(), 50);
+  setTimeout(() => pickMap && pickMap.invalidateSize(), 50);
   form.scrollIntoView({ behavior: "smooth", block: "start" });
   form.photo.focus({ preventScroll: true });
 });
@@ -603,7 +608,7 @@ async function findAddress() {
   const note = (text) => addrResults.append(h("li", {}, h("div", { className: "note" }, text)));
   const pick = (r) => {
     addrResults.hidden = true;
-    if (setPin(r.lat, r.lng, "Using the address you searched.")) pickMap.setView([r.lat, r.lng], 16);
+    if (setPin(r.lat, r.lng, "Using the address you searched.")) pickMap?.setView([r.lat, r.lng], 16);
   };
   note("Searching…");
   try {
@@ -640,14 +645,17 @@ form.photo.addEventListener("change", async () => {
   }
   $("preview").src = URL.createObjectURL(file);
   $("preview").hidden = false;
-  if (typeof exifr === "undefined") return;
+  const noLocation = "This photo has no location saved in it. Click the map or use your current location.";
+  // The "lite" exifr build reads JPEG photos only (it throws "Unknown file format" on PNG), and
+  // PNG screenshots rarely carry a location anyway, so say so straight away.
+  if (typeof exifr === "undefined" || file.type !== "image/jpeg") { $("loc-info").textContent = noLocation; return; }
   try {
     const gps = await exifr.gps(file);
     if (gps && Number.isFinite(gps.latitude) && Number.isFinite(gps.longitude)) {
-      if (setPin(gps.latitude, gps.longitude, "Location read from your photo.")) pickMap.setView([gps.latitude, gps.longitude], 14);
+      if (setPin(gps.latitude, gps.longitude, "Location read from your photo.")) pickMap?.setView([gps.latitude, gps.longitude], 14);
       else $("loc-info").textContent = "This photo's location is outside Utah. Click the map to choose where it was taken.";
     } else {
-      $("loc-info").textContent = "This photo has no location saved in it. Click the map or use your current location.";
+      $("loc-info").textContent = noLocation;
     }
     // The "lite" exifr build the page loads throws on a list of tags, so read the default set.
     const meta = await exifr.parse(file);
@@ -656,13 +664,13 @@ form.photo.addEventListener("change", async () => {
       const iso = localDate(d);
       if (iso <= form.taken_on.max) form.taken_on.value = iso;
     }
-  } catch (e) { console.error(e); }
+  } catch (e) { console.error(e); $("loc-info").textContent = noLocation; }
 });
 
 $("gps-btn").addEventListener("click", () => {
   if (!navigator.geolocation) { $("loc-info").textContent = "Your browser can't share location."; return; }
   navigator.geolocation.getCurrentPosition(
-    (p) => { if (setPin(p.coords.latitude, p.coords.longitude, "Using your current location.")) pickMap.setView([p.coords.latitude, p.coords.longitude], 14); },
+    (p) => { if (setPin(p.coords.latitude, p.coords.longitude, "Using your current location.")) pickMap?.setView([p.coords.latitude, p.coords.longitude], 14); },
     () => { $("loc-info").textContent = "Couldn't get your location. Click the map instead."; }
   );
 });

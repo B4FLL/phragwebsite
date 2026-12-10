@@ -24,6 +24,7 @@ The site has no automated test suite. Changes are checked by hand or with one-of
 | 2026-12-08 | Home page, editing and language fixes from the QA pass | [evidence/home-editing-qa.md](evidence/home-editing-qa.md) |
 | 2026-12-09 | Two editors adding a box to the same list at once: both boxes kept | [evidence/two-editors.md](evidence/two-editors.md) |
 | 2026-12-09 | Smaller QA leftovers: in-page Report form, comment panels kept open, keyboard map pins, label position, review tab hint, photo box labels, 404 account button, grazing sources | [evidence/qa-leftovers.md](evidence/qa-leftovers.md) |
+| 2026-12-10 | Critical review fixes: review keys on the focused report, Leaflet CDN fallback, pins on dense dots, Utah outline, number boxes, filters, translation of names and diagram labels, layout fixes | [evidence/critic-fixes.md](evidence/critic-fixes.md) |
 
 Screenshots used by the evidence files are in [testing/](testing/). To add an entry, create `evidence/<fix-name>.md` and add a row above.
 

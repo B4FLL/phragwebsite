@@ -104,8 +104,12 @@ const loaded = (page) => page.waitForFunction(() => document.getElementById("sta
     const visitor = await newPage(browser);
     await visitor.goto(URL + "/index.html");
     await visitor.waitForTimeout(500);
-    check("Empty expert photo slots and links with no address are hidden; the two built-in links show",
-      (await visitor.locator('[data-edit-img="expert-1-photo"]').isHidden()) && (await visitor.locator(".social li:visible").count()) === 2);
+    // Since the critic fixes (docs/evidence/critic-fixes.md), an empty expert photo shows a plain
+    // placeholder circle (so names line up) instead of being hidden, and never a broken image.
+    check("Empty expert photo slots show a placeholder, not a broken image; links with no address are hidden; the two built-in links show",
+      (await visitor.locator('[data-edit-img="expert-1-photo"]').isVisible())
+      && (await visitor.locator('[data-edit-img="expert-1-photo"] img').isHidden())
+      && (await visitor.locator(".social li:visible").count()) === 2);
     await visitor.context().close();
 
     const page = await newPage(browser, { member: true });

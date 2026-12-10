@@ -101,7 +101,7 @@
       <div class="container">
         <h2 data-edit="problem-heading">The Problem</h2>
         <p>
-          <em translate="no">Phragmites australis</em>, also called common reed, has a non-native strain
+          Common reed (<em translate="no">Phragmites australis</em>) has a non-native strain
           that spreads quickly across North American wetlands. It can grow more than
           4 meters (15 feet) tall and forms dense stands that block sunlight and push out
           native species.
@@ -163,11 +163,13 @@
         </div>
         </div>
         <!-- A drawing of the idea (no photo needed): a collared cow inside a GPS virtual fence around a reed patch. -->
+        <!-- The labels are HTML laid over the drawing (not SVG text), so they stay readable on phones,
+             wrap when needed, and get translated by Google Translate, which skips SVG text. -->
         <figure class="solution-diagram">
-          <svg viewBox="0 0 400 270" role="img" aria-labelledby="solution-diagram-title">
+          <div class="sd-wrap">
+          <svg viewBox="0 0 400 300" role="img" aria-labelledby="solution-diagram-title">
             <title id="solution-diagram-title">Sketch of the idea: a phone sets a virtual fence around a Phragmites patch, and a cow wearing a GPS collar grazes inside it.</title>
             <rect class="sd-fence" x="96" y="34" width="292" height="196" rx="30"/>
-            <text class="sd-label sd-strong" x="242" y="22" text-anchor="middle">Virtual fence (GPS)</text>
             <g class="sd-reeds">
               <path d="M262 214V92M272 214V78M281 214V100M291 214V70M300 214V86M310 214V74M319 214V96M329 214V80M338 214V104M348 214V90M357 214V98"/>
               <path class="sd-leaf" d="M262 160l-12-10M272 150l12-12M281 170l-11-9M291 140l12-12M300 162l-12-10M310 146l12-12M319 172l-12-9M329 152l12-12M338 168l-11-10M348 156l11-11M357 176l-10-10"/>
@@ -183,7 +185,6 @@
               <ellipse class="sd-plume" cx="353" cy="92" rx="5" ry="14" transform="rotate(28 353 92)"/>
               <ellipse class="sd-plume" cx="362" cy="100" rx="5" ry="14" transform="rotate(28 362 100)"/>
             </g>
-            <text class="sd-label" x="310" y="250" text-anchor="middle">Phragmites patch</text>
             <path class="sd-signal" d="M64 150Q125 92 190 164"/>
             <g class="sd-cow">
               <path class="sd-line" d="M124 160q-12 8-8 28"/>
@@ -198,15 +199,17 @@
               <rect class="sd-collar" x="196" y="144" width="8" height="24" rx="3"/>
               <rect class="sd-gps" x="192" y="164" width="15" height="10" rx="2"/>
             </g>
-            <text class="sd-label" x="165" y="250" text-anchor="middle">Cow with GPS collar</text>
             <g class="sd-phone">
               <rect x="22" y="148" width="40" height="70" rx="7"/>
               <rect class="sd-screen" x="27" y="156" width="30" height="52" rx="2"/>
               <rect class="sd-mini-fence" x="31" y="164" width="22" height="28" rx="6"/>
             </g>
-            <text class="sd-label" x="42" y="238" text-anchor="middle">Phone sets</text>
-            <text class="sd-label" x="42" y="254" text-anchor="middle">the fence</text>
           </svg>
+          <span class="sd-label sd-strong" aria-hidden="true" style="left:60.5%;top:7.3%">Virtual fence (GPS)</span>
+          <span class="sd-label sd-bottom" aria-hidden="true" style="left:77.5%">Phragmites patch</span>
+          <span class="sd-label sd-bottom" aria-hidden="true" style="left:41.3%">Cow with GPS collar</span>
+          <span class="sd-label sd-bottom sd-narrow" aria-hidden="true" style="left:11%">Phone sets the fence</span>
+          </div>
           <figcaption>How the idea would work. A sketch, not a tested system.</figcaption>
         </figure>
       </div>

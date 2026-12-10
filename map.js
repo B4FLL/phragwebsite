@@ -3,6 +3,21 @@
 
 const { cfg, demo, sb, getMember, photoUrls } = window.phrag; // shared sign-in client from auth.js
 
+// The map library comes from unpkg (or jsDelivr if that's blocked, see map.html). If neither
+// loaded, say so instead of leaving a blank box and "Loading…" forever.
+if (typeof L === "undefined") {
+  const msg = "The map couldn't load. The network may be blocking the map library, or you may be offline. Try reloading, or another network.";
+  const box = document.getElementById("map");
+  box.textContent = "";
+  box.classList.add("map-failed");
+  box.append(Object.assign(document.createElement("p"), { textContent: msg }));
+  document.getElementById("stats").textContent = msg;
+  const herds = document.getElementById("herd-list");
+  if (herds) herds.textContent = "Not available without the map.";
+  document.getElementById("pick-btn").hidden = true; // reporting needs the map to place the pin
+  throw new Error("Leaflet didn't load");
+}
+
 const COLORS = { invasive: "#c0392b", native: "#2a6fb0", unspecified: "#8a8a80", unsure: "#d89a1b" };
 const LABELS = { invasive: "Invasive Phragmites", native: "Native Phragmites", unsure: "Not sure", unspecified: "Not identified to subspecies" };
 const SIZES = { single: "A few stems", small: "Under 10 m²", medium: "10–100 m²", large: "Over 100 m²" };
@@ -10,6 +25,7 @@ const $ = (id) => document.getElementById(id);
 
 // ---------- Data access ----------
 const DEMO_KEY = "phragReports";
+const OLDEST_DATE = "2000-01-01"; // earliest "date seen" the report and herd forms accept
 class StaleError extends Error { constructor() { super("changed by someone else"); this.stale = true; } }
 const STALE_MSG = "Another expert already changed this report. The lists have been refreshed.";
 
@@ -429,7 +445,7 @@ function addReport(r) {
   m.bindPopup(el);
   markers.push({ m, cat, old: false, rec: {
     source: "Community report", category: cat, taxon: "", date: r.observed_on, lat: r.lat, lng: r.lng, status: r.status,
-    dataset: "Utah Phragmites Project community reports (locations rounded to about 1 km)", license: "", url: "", credit: "Utah Phragmites Project",
+    dataset: "Phragmites Project community reports (Utah; locations rounded to about 1 km)", license: "", url: "", credit: "Phragmites Project",
   } });
 }
 
@@ -497,18 +513,18 @@ async function load() {
   const run = ++loadRun;
   const stale = () => run !== loadRun;
   markers = [];
-  const notes = [];
-  let publicCount = 0, reportCount = 0;
+  const loaded = [], failed = [];
+  let publicCount = 0, reportCount = 0, reportsFailed = false;
   for (const s of SOURCES) {
     try {
       const data = await loadRecords(s);
       if (stale()) return;
       data.records.forEach((r) => addPublicRecord(r, s.name));
       publicCount += data.records.length;
-      notes.push(`${s.name} (${data.fetched})`);
+      loaded.push({ name: s.name, fetched: data.fetched });
     } catch (e) {
       console.error(e);
-      notes.push(`${s.name} failed to load`);
+      failed.push(s.name);
     }
   }
   try {
@@ -518,7 +534,7 @@ async function load() {
     reportCount = reports.length;
   } catch (e) {
     console.error(e);
-    notes.push("community reports failed to load");
+    reportsFailed = true;
   }
   let photoCount = 0;
   try { photoCount = await addPhotoPins(); } catch (e) { console.error(e); }
@@ -526,7 +542,7 @@ async function load() {
   applyFilters();
   const herdCount = await refreshHerds(); // after the records load, so each herd can count the Phragmites near it
   if (stale()) return;
-  statsParts = { publicCount, notes, reportCount, photoCount };
+  statsParts = { publicCount, loaded, failed, reportsFailed, reportCount, photoCount };
   renderStats(herdCount);
 }
 
@@ -534,16 +550,34 @@ async function load() {
 let statsParts = null;
 function renderStats(herdCount) {
   if (!statsParts) return;
-  const { publicCount, notes, reportCount, photoCount } = statsParts;
+  const { publicCount, loaded, failed, reportsFailed, reportCount, photoCount } = statsParts;
   const oldCount = markers.filter((x) => x.old).length;
-  $("stats").textContent =
-    `${publicCount.toLocaleString()} public records from ${notes.join(", ")} + ${reportCount} community report${reportCount === 1 ? "" : "s"}` +
-    (photoCount ? ` + ${photoCount} neighbor photo${photoCount === 1 ? "" : "s"}` : "") +
-    (herdCount ? ` + ${herdCount} cow herd${herdCount === 1 ? "" : "s"}` : "") +
-    `. ${oldCount.toLocaleString()} records are older than ${OLD_YEARS} years.`;
+  const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
+  // "Dec 7, 2026" from the data files' "2026-12-07" (read as a local day, not UTC midnight).
+  const day = (ymd) => { const [y, m, d] = String(ymd).split("-").map(Number); return y && m && d ? new Date(y, m - 1, d).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : ymd; };
+  const parts = [];
+  if (loaded.length) {
+    const newest = loaded.map((x) => x.fetched).sort().pop();
+    parts.push(`${plural(publicCount, "public record")} from ${loaded.map((x) => x.name).join(" and ")} (updated ${day(newest)})`);
+  }
+  if (!reportsFailed) parts.push(reportCount ? plural(reportCount, "community report") : "no community reports yet");
+  if (photoCount) parts.push(plural(photoCount, "neighbor photo"));
+  if (herdCount) parts.push(plural(herdCount, "cow herd"));
+  let text = parts.length ? parts.join(" · ") + "." : "";
+  if (oldCount) text += ` ${oldCount.toLocaleString()} ${oldCount === 1 ? "record is" : "records are"} older than ${OLD_YEARS} years.`;
+  const missing = [...failed.map((n) => `${n} records`), ...(reportsFailed ? ["community reports"] : [])];
+  if (missing.length) text += ` ${missing.join(" and ")} couldn't be loaded. Reload the page to try again.`;
+  $("stats").textContent = text.trim();
 }
 
-document.querySelectorAll("[data-layer], #show-old").forEach((box) => box.addEventListener("change", () => { applyFilters(); saveFilters(); }));
+// With every kind of record unticked the map looks broken, so say why (also after a reload,
+// since the choice is remembered) and open the filters.
+function checkNothingShown() {
+  const none = ![...document.querySelectorAll("[data-layer]")].some((b) => b.checked);
+  $("filters-empty").hidden = !none;
+  if (none) document.querySelector(".filter-fold").open = true;
+}
+document.querySelectorAll("[data-layer], #show-old").forEach((box) => box.addEventListener("change", () => { applyFilters(); saveFilters(); checkNothingShown(); }));
 $("show-photos").addEventListener("change", (e) => { (e.target.checked ? photoLayer.addTo(map) : map.removeLayer(photoLayer)); saveFilters(); });
 
 // ---------- Cow herds ----------
@@ -655,19 +689,20 @@ $("show-range").addEventListener("change", () => { applyHerdVisibility(); saveFi
 // Add-a-herd form (editors and experts only; the section stays hidden for everyone else).
 const herdForm = $("herd-form");
 let herdPin = null;
-const inUtah = ({ lat, lng }) => lat >= 36.9 && lat <= 42.1 && lng >= -114.1 && lng <= -108.9;
+const inUtah = ({ lat, lng }) => window.phragUtah.contains(lat, lng);
 
 function setHerdPin(latlng) {
   if (!inUtah(latlng)) { $("herd-pick-info").textContent = "That spot is outside Utah. Pick a location inside Utah."; return; }
   if (herdPin) herdPin.setLatLng(latlng);
   else {
-    herdPin = L.marker(latlng, { draggable: true }).addTo(map);
+    herdPin = L.marker(latlng, { draggable: true, icon: new L.Icon.Default({ className: "herd-pin" }) }).addTo(map);
     herdPin.on("dragend", () => setHerdPin(herdPin.getLatLng()));
   }
   $("herd-pick-info").textContent = `Herd at ${latlng.lat.toFixed(4)}, ${latlng.lng.toFixed(4)}. Drag the pin to adjust.`;
 }
 const onHerdMapClick = (e) => setHerdPin(e.latlng);
 function closeHerdForm() {
+  setPicking(false);
   herdForm.hidden = true;
   $("herd-btn").hidden = false;
   if (herdPin) { map.removeLayer(herdPin); herdPin = null; }
@@ -681,6 +716,9 @@ $("herd-btn").addEventListener("click", () => {
   $("herd-pick-info").textContent = "Click the map to place the herd.";
   herdForm.seen_on.value = localDate(new Date());
   herdForm.seen_on.max = herdForm.seen_on.value;
+  herdForm.seen_on.min = OLDEST_DATE;
+  map.closePopup();
+  setPicking(true);
   map.on("click", onHerdMapClick);
 });
 $("herd-cancel").addEventListener("click", closeHerdForm);
@@ -724,10 +762,10 @@ L.Control.Legend = L.Control.extend({
     box.addEventListener("toggle", () => { if (box.open) { clearTimeout(hintTimer); $("map-hint").hidden = true; } });
     const title = L.DomUtil.create("summary", "", box);
     title.textContent = "Legend";
-    // Grouped so the eleven entries are easier to scan: the dot's colour, its size and ring, then the other layers.
+    // Grouped so the eleven entries are easier to scan: the dot's color, its size and ring, then the other layers.
     const body = L.DomUtil.create("div", "legend-body", box);
     const groups = [
-      ["Colour: which kind", "", [
+      ["Color: which kind", "", [
         [{ background: COLORS.invasive }, "Invasive Phragmites"],
         [{ background: COLORS.native }, "Native Phragmites"],
         [{ background: COLORS.unspecified }, "Phragmites, type unknown (not identified to subspecies)"],
@@ -804,7 +842,7 @@ $("dl-geojson").addEventListener("click", () => {
   const rows = visibleMarkers().map((x) => x.rec);
   const geo = {
     type: "FeatureCollection",
-    credits: "Records from iNaturalist and GBIF.org (licensed per record, see each license field) and community reports from the Utah Phragmites Project. Community report locations are rounded to about 1 km.",
+    credits: "Records from iNaturalist and GBIF.org (licensed per record, see each license field) and community reports from the Phragmites Project (Utah). Community report locations are rounded to about 1 km.",
     features: rows.map(({ lat, lng, ...props }) => ({ type: "Feature", geometry: { type: "Point", coordinates: [lng, lat] }, properties: props })),
   };
   download(`utah-phragmites-${stamp()}.geojson`, "application/geo+json", JSON.stringify(geo));
@@ -818,6 +856,7 @@ if (demo) {
 }
 
 restoreFilters();
+checkNothingShown();
 if (!$("show-photos").checked) map.removeLayer(photoLayer);
 
 // ---------- Report form ----------
@@ -826,7 +865,7 @@ const form = $("report-form");
 
 function setPin(latlng) {
   const { lat, lng } = latlng;
-  if (lat < 36.9 || lat > 42.1 || lng < -114.1 || lng > -108.9) {
+  if (!inUtah(latlng)) {
     $("pick-info").textContent = "That spot is outside Utah. Pick a location inside Utah.";
     return false;
   }
@@ -837,22 +876,18 @@ function setPin(latlng) {
     // anchors tooltips 16px right of its tip and 28px up. Checked in tests/qa-leftovers.check.js.
     pin.bindTooltip("Your sighting", { permanent: true, direction: "top", offset: [-15, -15], className: "report-pin-label" });
     pin.on("dragend", () => setPin(pin.getLatLng()));
-    pin.on("click", removePin);
     if (phoneLayout()) showHint("Pin placed. Scroll down to fill in the details.", 5000);
   }
-  $("pick-info").textContent = `Your orange “Your sighting” pin is placed (${lat.toFixed(4)}, ${lng.toFixed(4)}). Drag it to adjust, or tap it to remove it.`;
+  $("pick-info").textContent = `Your orange “Your sighting” pin is placed (${lat.toFixed(4)}, ${lng.toFixed(4)}). Drag it, or click somewhere else on the map, to move it.`;
   return true;
 }
 
-// Clicking the pin removes it but keeps the form open so a new spot can be chosen.
-function removePin() {
-  if (!pin) return;
-  map.removeLayer(pin);
-  pin = null;
-  $("pick-info").textContent = "Pin removed. Click the map to place a new one.";
-}
+// While a pin form is open, clicks go to the map, not to the record dots under them: on the
+// Wasatch Front the dots are so dense that most clicks used to open a popup instead.
+const setPicking = (on) => map.getContainer().classList.toggle("picking", on);
 
 function closeForm() {
+  setPicking(false);
   form.hidden = true;
   $("pick-btn").hidden = false;
   if (pin) { map.removeLayer(pin); pin = null; }
@@ -871,6 +906,9 @@ $("pick-btn").addEventListener("click", () => {
   if (phoneLayout()) $("map-wrap").scrollIntoView({ behavior: "smooth", block: "start" });
   form.observed_on.value = localDate(new Date());
   form.observed_on.max = form.observed_on.value;
+  form.observed_on.min = OLDEST_DATE;
+  map.closePopup();
+  setPicking(true);
   map.on("click", onMapClick);
 });
 $("cancel-btn").addEventListener("click", () => { clearPhoto(); closeForm(); });
@@ -888,7 +926,7 @@ form.photo.addEventListener("change", async () => {
   $("form-msg").textContent = "";
   $("report-preview").src = URL.createObjectURL(file);
   $("report-preview").hidden = false;
-  if (typeof exifr === "undefined") return;
+  if (typeof exifr === "undefined" || file.type !== "image/jpeg") return; // the "lite" exifr build reads JPEG only
   try {
     const gps = await exifr.gps(file);
     if (gps && Number.isFinite(gps.latitude) && Number.isFinite(gps.longitude)) {

@@ -1,6 +1,17 @@
 // Address / place search for Utah, using OpenStreetMap's free Nominatim service.
 // Their rules: search only when the user asks (no search-as-you-type) and at most one request
 // per second, which is enforced below. Results are limited to a box around Utah.
+// Utah's shape, shared by every page that checks a location (map pins, photo locations).
+// A plain box would also take in part of Arizona and Wyoming's corner (north of 41°N, east of
+// 111.05°W). The edges allow about 1 km for GPS error.
+window.phragUtah = {
+  contains(lat, lng) {
+    const e = 0.01;
+    if (!(lat >= 37 - e && lat <= 42 + e && lng >= -114.05 - e && lng <= -109.05 + e)) return false;
+    return !(lat > 41 + e && lng > -111.05 + e); // Wyoming's corner
+  },
+};
+
 (function () {
   const UTAH_VIEWBOX = "-114.1,42.1,-108.9,36.9"; // left, top, right, bottom
   let lastRequest = 0;

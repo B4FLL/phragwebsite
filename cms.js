@@ -82,10 +82,12 @@
   // marked data-optional shows once it has some text (a section heading alone doesn't count)
   // or a photo.
   // Text counts as filled in when it isn't blank; a box marked data-number also needs a number above 0.
+  // Numbers look like 12, 1,200 or 100+ (save() refuses anything else).
+  const NUMBER = /^(\d+|\d{1,3}(,\d{3})+)\+?$/;
   const filled = (e) => {
     const t = e.textContent.trim();
     if (!t) return false;
-    return !e.hasAttribute("data-number") || Number(t.replace(/[,\s]/g, "")) !== 0;
+    return !e.hasAttribute("data-number") || (NUMBER.test(t) && Number(t.replace(/[,+]/g, "")) > 0);
   };
   function hideEmpty() {
     document.querySelectorAll("li[data-edit]").forEach((li) => {
@@ -544,6 +546,12 @@
   }
 
   async function save() {
+    const notNumber = textEls.find((el) => el.hasAttribute("data-number") && el.textContent.trim() && !NUMBER.test(el.textContent.trim()));
+    if (notNumber) {
+      status.textContent = `"${notNumber.textContent.trim().slice(0, 20)}" isn't a number. Type digits only (like 12, 1,200 or 100+), or leave it blank to hide it.`;
+      notNumber.focus();
+      return;
+    }
     saveBtn.disabled = true;
     status.textContent = "Saving…";
     try {

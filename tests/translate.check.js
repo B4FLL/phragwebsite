@@ -43,7 +43,7 @@ const waitTranslated = (page, sel = "h1", english = "Taking on invasive Phragmit
     await page.goto(URL + "/index.html", { waitUntil: "load" });
     await page.waitForTimeout(1500);
     const n = await page.locator(".site-nav .lang-list button").count();
-    ok("English: picker has 33 choices", n === 33, `found ${n}`);
+    ok("English: picker has 37 choices", n === 37, `found ${n}`);
     ok("English: button reads English, card closed", (await page.locator(".lang-toggle .lang-label").innerText()) === "English" && await page.locator("#lang-panel").isHidden());
     await page.click(".lang-toggle");
     ok("English: button opens the card with the search box focused", await page.locator("#lang-panel").isVisible() && await page.evaluate(() => document.activeElement.classList.contains("lang-search")));

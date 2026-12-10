@@ -44,3 +44,5 @@ Branch: `feat/language-button`. The user asked for the picker to look better.
 `tests/translate.check.js` now has 21 checks, which passed in 3 runs in a row. The new ones cover the button label, opening and closing, search, and the card fitting on a phone. `mobile-menu` (6/6) and `bug-fixes` (6/6) still pass.
 
 Screenshots: [card open](../testing/translate-picker-open.png), [Arabic](../testing/translate-ar-picker.png), [phone](../testing/translate-hi-phone.png).
+
+**Update, 2026-12-10:** Vietnamese, Korean, Samoan and Tongan were added after Spanish, because many Utah families speak them at home (37 choices now). All four were checked with Google Translate on the home page, and `tests/translate.check.js` expects 37.

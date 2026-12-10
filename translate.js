@@ -17,6 +17,11 @@
   const LANGS = [
     ["en", "English", "English"],
     ["es", "Español", "Spanish"],
+    // Languages many Utah families speak at home (after Spanish), so they come first.
+    ["vi", "Tiếng Việt", "Vietnamese"],
+    ["ko", "한국어", "Korean"],
+    ["sm", "Gagana Sāmoa", "Samoan"],
+    ["to", "Lea faka-Tonga", "Tongan"],
     ["ta", "தமிழ்", "Tamil"],
     ["te", "తెలుగు", "Telugu"],
     ["hi", "हिन्दी", "Hindi"],

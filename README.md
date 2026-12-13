@@ -17,6 +17,7 @@ Website and Utah tracking map for our FIRST LEGO League innovation project on in
 - `supabase/cms.sql` – tables and rules for editable content and photos
 - `supabase/members.sql` – approved-email list for editors and experts
 - `id-helper.js` – the "Not sure which kind?" checklist on the Identify page and in the map's report form
+- `nearby.js` – "Phragmites near me" on the map: follows your location while the page is open and alerts you near invasive Phragmites (load after `map.js`); `notify-sw.js` is the tiny service worker it uses to show notifications on phones
 - `area-tool.js` – "Measure an area" on the map: outline an area to see its acres, the records inside and rough costs (load after `map.js`)
 - `map-export.js` – builds the KML and Shapefile downloads on the map (load before `map.js`)
 - `supabase/site-history.sql` – re-visit checks and the treatment log on map dots, and acres on reports (run it after `members.sql`)
@@ -161,6 +162,15 @@ The map shows where our herds are and how they relate to Phragmites.
 
 - Each card in **Experts We Talked To** has a photo box. Editors add a photo with **Edit page**, same as other photos. Empty boxes are hidden from visitors.
 - The footer has social links (Instagram, Facebook, YouTube, TikTok). Editors press **Edit page**, click a name, and type the https:// address. The team's Instagram and Facebook are built in (taken from https://b4fll.wordpress.com/); an address saved by an editor replaces the built-in one, and saving an empty address removes the link. Links with no address stay hidden. Only https:// addresses are accepted. These links appear on the home, identify, privacy, Neighborhood and Members pages. The not-found page (`404.html`) shows only the built-in Instagram and Facebook addresses, so if an editor changes one, change it in `404.html` too.
+
+## Phragmites near me (live alerts)
+
+At the top of the map panel, **Start following me** follows the visitor's location live on the map (a blue dot with a dashed red ring showing the alert distance) and lists the 5 closest invasive Phragmites records with their distance and direction ("150 m south"). When they come within the distance they picked (100 m, 250 m, 500 m, 1 km or 5 km; remembered), they get an alert on the map with **Show it**, plus a vibration and a short beep (can be turned off). If they tick **Also notify me when this page is in the background**, they also get a phone or computer notification while the tab isn't showing. Each record alerts once, and again only after you've gone well past it (1.5 × the distance).
+
+- **Which records:** invasive only (iNaturalist, GBIF and community reports marked invasive), not sites last checked as gone. Older records and community reports (shown rounded to about 1 km) are labelled as such.
+- **Privacy:** the location stays in the browser. Nothing is sent or saved; `tests/nearby.check.js` checks that no request contains it.
+- **Limits of a website:** it works only while the map page is open. It can't track with the browser closed or the phone locked, so it keeps the screen on while following (Wake Lock, where supported). iPhones show notifications only for sites added to the home screen; the on-map alert, sound and vibration (Android) still work. A real background alert would need a phone app.
+- Moving the map yourself stops it following you; **Back to me** re-centers. On phones, Start scrolls up to the map so the alert is visible.
 
 ## Map extras
 

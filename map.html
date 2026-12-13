@@ -53,6 +53,33 @@
         </p>
       </section>
 
+      <!-- nearby.js: follows your location while this page is open and alerts you near invasive Phragmites. -->
+      <section id="nearby-panel" class="nearby">
+        <h2 class="sub">Phragmites near me</h2>
+        <p class="small">Follow your location on the map and get an alert when you come near invasive Phragmites. Your location stays on this device: it is never sent or saved.</p>
+        <div class="nearby-row">
+          <button id="nearby-btn" class="button small-btn" type="button" aria-pressed="false">Start following me</button>
+          <label class="nearby-range">Alert me within
+            <select id="nearby-range">
+              <option value="100">100 m</option>
+              <option value="250" selected>250 m</option>
+              <option value="500">500 m</option>
+              <option value="1000">1 km</option>
+              <option value="5000">5 km</option>
+            </select>
+          </label>
+        </div>
+        <p id="nearby-status" class="small" role="status"></p>
+        <div id="nearby-more" hidden>
+          <button id="nearby-recenter" class="link-btn" type="button" hidden>Back to me</button>
+          <ol id="nearby-list" class="nearby-list" aria-label="Closest invasive Phragmites records"></ol>
+          <label class="nearby-check"><input type="checkbox" id="nearby-sound" checked> <span>Vibrate and beep for alerts</span></label>
+          <label class="nearby-check"><input type="checkbox" id="nearby-notify"> <span>Also notify me when this page is in the background</span></label>
+          <p id="nearby-notify-note" class="small"></p>
+          <p class="small">Works only while this page is open. The screen stays on while following, where your browser allows it. Don't walk onto private land, and don't use your phone while driving.</p>
+        </div>
+      </section>
+
       <section>
         <h2 class="sub">Report a sighting</h2>
         <p class="small">Not sure it's invasive? Check the <a href="identify.html">identification guide</a> first. Mark "not sure" if in doubt — experts will review. Report plants from public land or your own property only, and don't cut, pull or spray Phragmites yourself. <a href="privacy.html">Full rules</a>.</p>
@@ -305,6 +332,7 @@
     </aside>
 
     <div class="map-wrap" id="map-wrap">
+      <p id="nearby-alert" class="nearby-alert" role="alert" hidden></p>
       <div id="map" aria-label="Map of Phragmites sightings in Utah"></div>
 
       <form id="map-search" class="map-search" role="search">
@@ -341,5 +369,6 @@
   <script src="id-helper.js"></script>
   <script src="map.js"></script>
   <script src="area-tool.js"></script>
+  <script src="nearby.js"></script>
 </body>
 </html>

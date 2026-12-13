@@ -100,7 +100,17 @@
             </form>
             <p id="members-msg" role="status"></p>
             <h3>Current members</h3>
+            <p id="owner-note" class="small" hidden>Only an owner can add, approve or remove editors. Owners are set in the Supabase dashboard (Table Editor, <code>owners</code>).</p>
             <ul id="member-list" class="member-list"></ul>
+          </section>
+
+          <!-- Editors only: everything moderators and members changed, newest first (login.js,
+               supabase/members.sql audit_log). Nobody can edit or delete it from the website. -->
+          <section id="activity-log" class="account-box" hidden>
+            <h2 class="sub">Activity log</h2>
+            <p class="small">Who added or removed members, decided reports, hid or restored posts, blocked people or looked at their emails. It can't be changed or deleted from the website.</p>
+            <ul id="activity-list" class="member-list activity-list"></ul>
+            <p><button id="activity-more" class="link-btn" type="button" hidden>Load older</button></p>
           </section>
           <p id="mod-note" class="notice" hidden></p>
           <div id="actions" class="stack">
@@ -126,7 +136,7 @@
     </div>
   </footer>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
   <script src="config.js"></script>
   <script src="auth.js"></script>
   <script src="script.js"></script>

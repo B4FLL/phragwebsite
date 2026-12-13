@@ -102,6 +102,11 @@ const stored = (page) => page.evaluate(() => JSON.parse(localStorage.getItem("ph
     let deleteUrl = "";
     await page.route("**/rest/v1/**", (r) => r.fulfill({ contentType: "application/json", body: "[]" }));
     await page.route("**/auth/v1/**", (r) => r.fulfill({ contentType: "application/json", body: "{}" }));
+    // As before the new SQL is run (no delete_rejected_report), so the site uses the plain delete.
+    // tests/insider-safeguards.check.js covers the database function itself.
+    await page.route("**/rest/v1/rpc/delete_rejected_report", (r) => r.request().method() === "OPTIONS"
+      ? r.fulfill({ status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" } })
+      : r.fulfill({ status: 404, headers: { "access-control-allow-origin": "*" }, contentType: "application/json", body: JSON.stringify({ code: "PGRST202", message: "Could not find the function" }) }));
     await page.route("**/rest/v1/reports*", (r) => {
       const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
       if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });

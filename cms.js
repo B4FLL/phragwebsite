@@ -34,11 +34,23 @@
   const norm = (s) => s.replace(/\s+/g, " ").trim();
   const parseImg = (v) => { try { const o = JSON.parse(v); return o && o.url ? o : null; } catch (e) { return null; } };
   // Only plain https:// addresses are accepted for links, so nobody can save a javascript: link.
-  const safeLink = (u) => typeof u === "string" && /^https:\/\/[^\s<>"']{3,500}$/i.test(u);
+  // Social links must also go to their own network (cms.sql refuses anything else, so a
+  // compromised account can't point "Instagram" at a scam page).
+  const SOCIAL = {
+    "social-instagram": /^https:\/\/(www\.)?instagram\.com\//i,
+    "social-facebook": /^https:\/\/(www\.|m\.)?facebook\.com\//i,
+    "social-youtube": /^https:\/\/((www\.|m\.)?youtube\.com|youtu\.be)\//i,
+    "social-tiktok": /^https:\/\/(www\.)?tiktok\.com\//i,
+  };
+  const safeLink = (u, key) =>
+    typeof u === "string" && /^https:\/\/[^\s<>"']{3,500}$/i.test(u) && (!SOCIAL[key] || SOCIAL[key].test(u));
+  // Photos: in demo mode a data: image from this browser; connected, only files the site itself
+  // uploaded to the site-images bucket (same rule as cms.sql).
   const safeUrl = (u) =>
     typeof u === "string" &&
-    (u.startsWith("data:image/") ||
-      (cfg.supabaseUrl && u.startsWith(cfg.supabaseUrl + "/storage/v1/object/public/")));
+    (demo ? u.startsWith("data:image/")
+      : !!cfg.supabaseUrl && u.startsWith(cfg.supabaseUrl + "/storage/v1/object/public/site-images/") &&
+        /^[a-z0-9-]{1,64}-[0-9]{13}\.jpg$/.test(u.slice((cfg.supabaseUrl + "/storage/v1/object/public/site-images/").length)));
 
   // ---------- Reading and showing content ----------
   async function readContent() {
@@ -95,7 +107,7 @@
     });
     for (const a of urlEls) {
       const li = a.closest("li") || a;
-      li.hidden = !editing && !safeLink(a.getAttribute("href"));
+      li.hidden = !editing && !safeLink(a.getAttribute("href"), a.dataset.editUrl);
     }
     document.querySelectorAll("[data-optional]").forEach((box) => {
       const any = [...box.querySelectorAll("[data-edit]:not(h2)")].some(filled) ||
@@ -219,7 +231,7 @@
       // Like text: the address written in the HTML is the default until an editor saves one.
       // A saved empty address means an editor removed the link.
       const value = key in content ? content[key] : a.getAttribute("href");
-      original[key] = safeLink(value) ? value : "";
+      original[key] = safeLink(value, key) ? value : "";
       if (original[key]) a.href = original[key]; else a.removeAttribute("href");
     }
     hideEmpty();
@@ -386,8 +398,13 @@
   // ---------- Previous versions ----------
   // Lists earlier saved values of the text and photos on THIS page. Restoring saves that old
   // value as a new change, so it is itself kept in history and can be undone the same way.
-  async function readHistory() {
+  // Connected: content_history (members.sql) returns this page's keys with who saved each
+  // version. Before that SQL is run, fall back to reading the table (newest 200 site-wide).
+  async function readHistory(keys) {
     if (demo) return JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]").reverse();
+    const res = await sb.rpc("content_history", { p_keys: [...keys], p_prefixes: groups.map((g) => g.prefix), p_limit: 200 });
+    if (!res.error) return res.data;
+    if (!/content_history|PGRST202|42883/.test(res.error.message + res.error.code)) throw res.error;
     const { data, error } = await sb.from("site_content_history")
       .select("id,key,value,changed_at").order("changed_at", { ascending: false }).limit(200);
     if (error) throw error;
@@ -410,7 +427,7 @@
       const onThisPage = (key) => keys.has(key) || groups.some((g) => g.re.test(key));   // incl. removed added boxes
       // Skip entries that match what is shown now, and repeats of the same value.
       const seen = new Set();
-      const items = (await readHistory()).filter((r) => {
+      const items = (await readHistory(keys)).filter((r) => {
         const id = r.key + "\u0000" + r.value;
         if (!onThisPage(r.key) || r.value === (original[r.key] || "") || seen.has(id)) return false;
         seen.add(id);
@@ -422,7 +439,8 @@
         const row = document.createElement("div");
         row.className = "cms-history-row";
         const text = document.createElement("span");
-        text.textContent = `${new Date(r.changed_at).toLocaleString()} · ${r.key}: ${describe(r.value)}`;
+        const who = r.changed_by_email ? ` · by ${r.changed_by_email}` : "";
+        text.textContent = `${new Date(r.changed_at).toLocaleString()}${who} · ${r.key}: ${describe(r.value)}`;
         const b = mk("Restore", "cms-primary", async () => {
           b.disabled = true;
           try {
@@ -602,7 +620,10 @@
       status.textContent = rows.length ? "Saved." : "Nothing changed.";
     } catch (err) {
       console.error(err);
-      status.textContent = "Couldn't save. Check your connection and that you're still signed in, then try again.";
+      // The database's own refusals (cms.sql: wrong network for a social link, too many saves in an
+      // hour, a photo not uploaded through the site) are written for people, so show them as-is.
+      const said = err && /^(That link|You've saved|Photos must|A saved item)/.test(err.message || "") ? err.message + " " : "";
+      status.textContent = said || "Couldn't save. Check your connection and that you're still signed in, then try again.";
     } finally {
       saveBtn.disabled = false;
     }
@@ -678,7 +699,12 @@
     const v = prompt(`Web address for ${a.textContent} (starts with https://). Leave empty to hide this link:`, now || "https://");
     if (v === null) return;
     const url = v.trim();
-    if (url && !safeLink(url)) { status.textContent = "That address must start with https:// and have no spaces."; return; }
+    if (url && !safeLink(url, key)) {
+      status.textContent = SOCIAL[key] && safeLink(url)
+        ? `That link must go to ${a.textContent} itself, for example https://www.${key.slice(7)}.com/...`
+        : "That address must start with https:// and have no spaces.";
+      return;
+    }
     if (url === original[key]) delete pendingUrls[key]; else pendingUrls[key] = url;
     if (url) a.href = url; else a.removeAttribute("href");
     status.textContent = "Press Save changes to publish the link.";

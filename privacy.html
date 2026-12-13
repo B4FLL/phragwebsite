@@ -62,6 +62,8 @@
           <li><strong>Your location</strong> ("Show my location" and "Phragmites near me" on the map, and "Near me" in Neighborhood): used only inside your browser to show where you are and what's close. It is never sent to us or saved. Following stops when you press Stop or close the page.</li>
           <li><strong>Public datasets:</strong> the dots from iNaturalist and GBIF come from public records (location, date, species). We do not copy photos or usernames from them.</li>
           <li><strong>Website editing:</strong> when team members edit the site we keep a history of changes and who made them.</li>
+          <li><strong>Spam limits:</strong> map reports and site checks can be sent without an account, so for 2 hours we keep a scrambled code made from your internet connection, to limit how many come from one place. It can't be turned back into your address, and it is deleted after those 2 hours.</li>
+          <li><strong>Team activity log:</strong> when an editor, expert or moderator adds or removes a member, decides or deletes a map report, hides, restores or blocks something, or looks at the emails behind Neighborhood posts, we record who did it and when, so the team can check that nobody misuses that access. Only the team's editors can read it.</li>
           <li><strong>In your browser:</strong> your sign-in session; the display name you last used, so you don't retype it; the map filters you last chose; experts' unfinished review notes; whether you've seen the map's phone tip; the alert distance you picked for "Phragmites near me"; and the language you picked (a cookie named <code>googtrans</code>, only if you chose a language other than English). These stay on your device. We do not run advertising or analytics trackers.</li>
         </ul>
 
@@ -93,6 +95,7 @@
           <li>The first few photos from each new member are checked by a moderator (an editor or approved expert) before everyone can see them.</li>
           <li>Moderators can hide posts and comments that break these rules. If three different people report a photo or comment, it is hidden until a moderator looks at it.</li>
           <li>Moderators can block an account that keeps breaking the rules. A blocked account's photos and comments are hidden and it can't post, comment or report. Blocks can be undone.</li>
+          <li>Everything moderators do is recorded with their name (see "Team activity log" above).</li>
         </ul>
 
         <h2 class="sub">About the information on the map</h2>
@@ -121,7 +124,7 @@
     </div>
   </footer>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
   <script src="config.js"></script>
   <script src="auth.js"></script>
   <script src="script.js"></script>

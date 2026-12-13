@@ -26,7 +26,7 @@ create policy "anyone sees herds" on public.cow_herds
 drop policy if exists "team adds herds" on public.cow_herds;
 create policy "team adds herds" on public.cow_herds
   for insert to authenticated
-  with check (public.is_editor() or public.is_expert());
+  with check ((public.is_editor() or public.is_expert()) and created_by = auth.uid());
 
 drop policy if exists "team removes herds" on public.cow_herds;
 create policy "team removes herds" on public.cow_herds
@@ -34,4 +34,19 @@ create policy "team removes herds" on public.cow_herds
   using (public.is_editor() or public.is_expert());
 
 grant select on public.cow_herds to anon, authenticated;
+revoke insert, update, delete, truncate, references, trigger on public.cow_herds from anon;
+revoke update, truncate, references, trigger on public.cow_herds from authenticated;
 grant insert, delete on public.cow_herds to authenticated;
+
+-- Removing a herd someone else added is logged with its details, so it could be put back.
+create or replace function public.log_herd_delete() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if old.created_by is distinct from auth.uid() and auth.uid() is not null then
+    perform public.log_action('herd_removed', old.name, to_jsonb(old));
+  end if;
+  return old;
+end $$;
+drop trigger if exists cow_herds_log_delete on public.cow_herds;
+create trigger cow_herds_log_delete after delete on public.cow_herds
+  for each row execute function public.log_herd_delete();

@@ -9,6 +9,12 @@
 --
 -- Everything goes through the functions below. The request table has no policies, so the
 -- website can't read or change it directly; each function checks who is asking.
+--
+-- Guard rails against a careless or hostile editor (owners and the activity log are in members.sql):
+--   - Only owners can make someone an editor or take editor access away, and nobody can remove
+--     an owner from the website. A rogue editor can't lock the team out or add helpers as editors.
+--   - Nobody approves their own request or adds their own email.
+--   - Every approval, decline, addition and removal is written to the activity log.
 
 create table if not exists public.access_requests (
   user_id      uuid not null references auth.users (id) on delete cascade,
@@ -25,10 +31,10 @@ alter table public.access_requests enable row level security;
 create or replace function public.request_access(p_role public.member_role, p_note text default '')
 returns void language plpgsql security definer set search_path = public as $$
 declare
-  v_email text := lower(auth.jwt() ->> 'email');
+  v_email text := public.my_email();
 begin
   if auth.uid() is null or coalesce(v_email, '') = '' then
-    raise exception 'Sign in first.';
+    raise exception 'Sign in first (with a confirmed email address).';
   end if;
   if exists (select 1 from public.member_emails where email = v_email and role = p_role) then
     return; -- already has it
@@ -71,57 +77,82 @@ begin
 end $$;
 
 -- Editors only: approve (adds the email to member_emails) or decline (just removes the request).
+-- Approving an editor needs an owner. Nobody decides their own request.
 create or replace function public.decide_access_request(p_user uuid, p_role public.member_role, p_approve boolean)
 returns void language plpgsql security definer set search_path = public as $$
 declare
   v_email text;
 begin
   if not public.is_editor() then raise exception 'Editors only.'; end if;
+  if p_user = auth.uid() then raise exception 'You can''t decide your own request. Ask another editor.'; end if;
+  if p_approve and p_role = 'editor' and not public.is_owner() then
+    raise exception 'Only an owner can make someone an editor. Ask an owner to approve this one.';
+  end if;
   delete from public.access_requests where user_id = p_user and role = p_role returning email into v_email;
   if v_email is null then raise exception 'That request is gone. Someone may have already handled it.'; end if;
   if p_approve then
     insert into public.member_emails (email, role, note)
-    values (v_email, p_role, 'Approved on the website by ' || lower(auth.jwt() ->> 'email'))
+    values (v_email, p_role, 'Approved on the website by ' || coalesce(public.my_email(), '?'))
     on conflict (email, role) do nothing;
   end if;
+  perform public.log_action(case when p_approve then 'request_approved' else 'request_declined' end, v_email,
+    jsonb_build_object('role', p_role));
 end $$;
 
--- Editors only: the member list.
+-- Editors only: the member list, with owners marked. (Dropped first: older versions returned fewer columns.)
+drop function if exists public.list_members();
 create or replace function public.list_members()
-returns table (email text, role public.member_role, note text, added_at timestamptz)
+returns table (email text, role public.member_role, note text, added_at timestamptz, is_owner boolean)
 language plpgsql stable security definer set search_path = public as $$
 begin
   if not public.is_editor() then raise exception 'Editors only.'; end if;
-  return query select m.email, m.role, m.note, m.added_at from public.member_emails m order by m.role, m.email;
+  return query
+    select m.email, m.role, m.note, m.added_at,
+           (m.role = 'editor' and exists (select 1 from public.owners o where o.email = m.email))
+    from public.member_emails m order by m.role, m.email;
 end $$;
 
--- Editors only: add someone by email before (or after) they sign in.
+-- Editors only: add someone by email before (or after) they sign in. Adding an editor needs an owner.
 create or replace function public.add_member(p_email text, p_role public.member_role)
 returns void language plpgsql security definer set search_path = public as $$
 declare
   v_email text := lower(btrim(coalesce(p_email, '')));
 begin
   if not public.is_editor() then raise exception 'Editors only.'; end if;
-  if v_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then raise exception 'That doesn''t look like an email address.'; end if;
+  if v_email !~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' or btrim(coalesce(p_email, '')) !~ '^[!-~]+$' then  -- plain ASCII as typed (lower() folds some look-alikes)
+    raise exception 'That doesn''t look like an email address.';
+  end if;
+  if v_email = public.my_email() then raise exception 'You can''t add yourself. Ask another editor.'; end if;
+  if p_role = 'editor' and not public.is_owner() then
+    raise exception 'Only an owner can make someone an editor.';
+  end if;
+  if exists (select 1 from public.member_emails where email = v_email and role = p_role) then return; end if;
   insert into public.member_emails (email, role, note)
-  values (v_email, p_role, 'Added on the website by ' || lower(auth.jwt() ->> 'email'))
-  on conflict (email, role) do nothing;
+  values (v_email, p_role, 'Added on the website by ' || coalesce(public.my_email(), '?'));
   -- Their waiting request for this role, if any, is now answered.
   delete from public.access_requests where email = v_email and role = p_role;
+  perform public.log_action('member_added', v_email, jsonb_build_object('role', p_role));
 end $$;
 
--- Editors only: remove a role. An editor can't remove their own editor role, so the team can't
--- lock itself out by accident (another editor, or the Supabase dashboard, can).
+-- Editors only: remove a role. Taking editor access away needs an owner; owners can't be removed
+-- here at all (only in the dashboard); nobody removes their own editor access.
 create or replace function public.remove_member(p_email text, p_role public.member_role)
 returns void language plpgsql security definer set search_path = public as $$
 declare
   v_email text := lower(btrim(coalesce(p_email, '')));
 begin
   if not public.is_editor() then raise exception 'Editors only.'; end if;
-  if p_role = 'editor' and v_email = lower(auth.jwt() ->> 'email') then
+  if p_role = 'editor' and v_email = public.my_email() then
     raise exception 'You can''t remove your own editor access. Ask another editor.';
   end if;
+  if p_role = 'editor' and exists (select 1 from public.owners where email = v_email) then
+    raise exception 'That person is an owner. Owners can only be changed in the Supabase dashboard.';
+  end if;
+  if p_role = 'editor' and not public.is_owner() then
+    raise exception 'Only an owner can take editor access away.';
+  end if;
   delete from public.member_emails where email = v_email and role = p_role;
+  if found then perform public.log_action('member_removed', v_email, jsonb_build_object('role', p_role)); end if;
 end $$;
 
 revoke execute on function

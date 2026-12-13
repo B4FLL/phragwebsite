@@ -35,7 +35,7 @@ async function render() {
   $("no-role").hidden = member.isEditor || member.isExpert || member.roleError;
   if (!member.roleError) {
     showRequests(member);
-    if (member.isEditor) showMembers(); else $("manage-members").hidden = true;
+    if (member.isEditor) { showMembers(); showActivity(); } else $("manage-members").hidden = $("activity-log").hidden = true;
     showModNote(member);
   }
 }
@@ -117,8 +117,15 @@ $("request-form").addEventListener("submit", async (e) => {
 let membersBusy = false;
 async function showMembers() {
   const box = $("manage-members");
-  const [reqs, mems] = await Promise.all([access("list_access_requests"), access("list_members")]);
+  const [reqs, mems, own] = await Promise.all([access("list_access_requests"), access("list_members"), access("is_owner")]);
   if (reqs.missing || mems.missing) { box.hidden = true; return; }
+  // Owners (supabase/members.sql) are the only ones who can add, approve or remove editors, so
+  // one editor's account can't lock the others out. Before that SQL is run, there are no owners.
+  const iOwn = own.missing || own.data === true;
+  $("owner-note").hidden = iOwn;
+  const editorOpt = $("add-member-form").querySelector('option[value="editor"]');
+  editorOpt.disabled = !iOwn;
+  if (!iOwn && $("add-member-form").role.value === "editor") $("add-member-form").role.value = "expert";
   box.hidden = false;
   const msg = $("members-msg");
   if (reqs.error || mems.error) { msg.textContent = "Couldn't load the member list. Reload to try again."; return; }
@@ -147,6 +154,7 @@ async function showMembers() {
       const res = await access("decide_access_request", { p_user: r.user_id, p_role: r.role, p_approve: false });
       return res.error ? res.error.message || "Couldn't decline it." : `Declined ${r.email}'s request.`;
     });
+    if (r.role === "editor" && !iOwn) { yes.disabled = true; yes.title = "Only an owner can approve a new editor."; }
     const actions = document.createElement("div");
     actions.className = "member-actions";
     actions.append(yes, no);
@@ -162,6 +170,7 @@ async function showMembers() {
     const email = document.createElement("strong");
     email.textContent = m.email;
     who.append(email, ` · ${ROLE_NAME[m.role]}`);
+    if (m.is_owner) who.append(Object.assign(document.createElement("span"), { className: "owner-badge", textContent: "Owner" }));
     const self = m.role === "editor" && me && m.email === me.toLowerCase();
     const remove = actionButton("Remove", "link-btn", async () => {
       if (!confirm(`Remove ${m.email} as ${m.role === "editor" ? "an editor" : "an expert"}? They lose it on their next page load.`)) return null;
@@ -169,6 +178,8 @@ async function showMembers() {
       return res.error ? res.error.message || "Couldn't remove them." : `Removed ${m.email} as ${m.role === "editor" ? "an editor" : "an expert"}.`;
     });
     if (self) { remove.disabled = true; remove.title = "You can't remove your own editor access. Ask another editor."; }
+    else if (m.is_owner) { remove.disabled = true; remove.title = "Owners can only be changed in the Supabase dashboard."; }
+    else if (m.role === "editor" && !iOwn) { remove.disabled = true; remove.title = "Only an owner can remove an editor."; }
     li.append(who, remove);
     return li;
   }) : [Object.assign(document.createElement("li"), { className: "small", textContent: "No one yet." })]));
@@ -177,6 +188,58 @@ async function showMembers() {
     box.scrollIntoView({ block: "start" });
   }
 }
+
+// ---- Editors: the activity log (supabase/members.sql list_audit_log), newest first ----
+const AUDIT_SAYS = {
+  member_added: (t, d) => `added ${t} as ${auditRole(d)}`,
+  member_removed: (t, d) => `removed ${t} as ${auditRole(d)}`,
+  request_approved: (t, d) => `approved ${t}'s request to be ${auditRole(d)}`,
+  request_declined: (t, d) => `declined ${t}'s request to be ${auditRole(d)}`,
+  report_verified: () => "verified a map report",
+  report_rejected: () => "rejected a map report",
+  report_unverified: () => "returned a map report to review",
+  report_deleted: () => "deleted a rejected map report for good",
+  post_approved: () => "approved a Neighborhood photo",
+  hidden: (t, d) => `hid ${auditItem(t)} by ${(d && d.author) || "someone"}`,
+  restored: (t, d) => `put back ${auditItem(t)} by ${(d && d.author) || "someone"}`,
+  kept_hidden: (t, d) => `kept ${auditItem(t)} by ${(d && d.author) || "someone"} hidden`,
+  auto_hidden: (t) => `hid ${auditItem(t)} automatically after it was reported several times`,
+  reports_dismissed: (t) => `dismissed reports on ${auditItem(t)}`,
+  blocked: (t, d) => `blocked ${t}${d && d.reason ? ` (“${d.reason}”)` : ""}`,
+  unblocked: (t) => `unblocked ${t}`,
+  emails_viewed: (t, d) => `looked at the emails of ${(d && d.count) || "some"} ${t === "comment" ? "commenter" : "poster"}${d && d.count === 1 ? "" : "s"}`,
+  herd_removed: (t) => `removed the cow herd “${t}”`,
+  site_event_deleted: (t) => `deleted a treatment record at ${t}`,
+  treatment_outcome_changed: (t, d) => `changed someone else's treatment result${d ? ` from ${d.from || "none"} to ${d.to || "none"}` : ""}`,
+};
+const auditRole = (d) => (d && d.role === "editor" ? "an editor" : "an expert");
+const auditItem = (t) => (/^comments?:/.test(t || "") ? "a comment" : "a photo");
+
+let activityBefore = null;
+async function showActivity(more) {
+  const box = $("activity-log"), list = $("activity-list"), btn = $("activity-more");
+  const res = await access("list_audit_log", { p_before: more ? activityBefore : null, p_limit: 50 });
+  if (res.missing) { box.hidden = true; return; }
+  box.hidden = false;
+  if (!more) list.replaceChildren();
+  if (res.error) { list.append(Object.assign(document.createElement("li"), { className: "small", textContent: "Couldn't load the activity log." })); return; }
+  const rows = res.data || [];
+  for (const r of rows) {
+    const li = document.createElement("li");
+    const when = document.createElement("time");
+    when.dateTime = r.at;
+    when.textContent = new Date(r.at).toLocaleString();
+    const who = document.createElement("strong");
+    who.textContent = r.actor_email || "The website";
+    const say = AUDIT_SAYS[r.action];
+    li.append(when, who, " " + (say ? say(r.target || "", r.details) : `${r.action} ${r.target || ""}`));
+    list.append(li);
+  }
+  if (!more && !rows.length) list.append(Object.assign(document.createElement("li"), { className: "small", textContent: "Nothing yet." }));
+  if (rows.length) activityBefore = rows[rows.length - 1].id;
+  btn.hidden = rows.length < 50;
+}
+$("activity-more").addEventListener("click", () => showActivity(true));
 
 // A button that runs one change, shows its message, then redraws the lists and the menu's number.
 function actionButton(text, className, run) {
@@ -192,6 +255,7 @@ function actionButton(text, className, run) {
       membersBusy = false; b.disabled = false;
     }
     await showMembers();
+    showActivity();
     labelAccount(document.querySelector(".nav-account"), await getMember());
   });
   return b;
@@ -209,6 +273,7 @@ $("add-member-form").addEventListener("submit", async (e) => {
     : `Added ${email} as ${role === "editor" ? "an editor" : "an expert"}. They get it when they sign in with that email.`;
   if (!res.error) form.reset();
   await showMembers();
+  showActivity();
   labelAccount(document.querySelector(".nav-account"), await getMember());
 });
 

@@ -550,6 +550,9 @@ body:not(.editing) #experts p[data-edit]:empty { display: none; }
 .member-actions { display: flex; align-items: center; gap: 14px; }
 .member-actions .button { margin: 0; padding: 7px 16px; border: 0; font: inherit; font-weight: 600; cursor: pointer; }
 .member-list .link-btn:disabled { color: var(--muted); text-decoration: none; cursor: not-allowed; }
+.owner-badge { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--bg-alt); font-size: 0.8rem; font-weight: 600; }
+.activity-list li { display: block; font-size: 0.95rem; }
+.activity-list time { color: var(--muted); font-size: 0.85rem; margin-right: 8px; }
 .add-member { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
 .add-member label { display: grid; gap: 4px; font-weight: 600; font-size: 0.95rem; }
 .add-member input, .add-member select, .add-member .button { box-sizing: border-box; height: 42px; }

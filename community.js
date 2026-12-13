@@ -340,8 +340,13 @@ const store = {
 
   async clearFlags(itemId) { // moderators only: the reports were looked at, so stop showing them
     if (demo) { writeDemo("phragFlags", readDemo("phragFlags").filter((f) => f.item_id !== itemId)); return; }
-    const { error } = await sb.from("flags").delete().eq("item_id", itemId);
-    if (error) throw error;
+    // dismiss_flags (community.sql) marks them resolved and logs who did it. Before that SQL is
+    // run, fall back to deleting them.
+    const { error } = await sb.rpc("dismiss_flags", { p_kind: flagKinds[itemId] || "post", p_id: itemId });
+    if (!error) return;
+    if (!/dismiss_flags|PGRST202|42883/.test(error.message + error.code)) throw error;
+    const { error: e2 } = await sb.from("flags").delete().eq("item_id", itemId);
+    if (e2) throw e2;
   },
 
   async listFlags() { // moderators only

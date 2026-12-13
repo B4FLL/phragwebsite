@@ -43,17 +43,22 @@ create or replace function public.is_moderator() returns boolean
 language sql stable security definer set search_path = public as $$
   select public.is_expert() or public.is_editor();
 $$;
-revoke execute on function public.is_moderator() from public, anon;
-grant execute on function public.is_moderator() to authenticated;
+-- Visitors may run it too (it says no for them): the photo storage rules below mention it, and
+-- Postgres refuses the whole rule, even the part that lets visitors see public photos, if a
+-- function in it isn't allowed for the visitor.
+grant execute on function public.is_moderator() to anon, authenticated;
 
 -- (The expert tag is worked out directly inside the two public views below. A helper function
 -- would be refused for website visitors, because Postgres checks permission to run functions
 -- inside a view against the visitor, not the view's owner.)
 
 -- ---------- Spam limits ----------
+-- The time always comes from the database: a back-dated post would dodge the limit, and a
+-- future-dated one would sit at the top of the feed. (Same for comments and flags below.)
 create or replace function public.limit_posts() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
+  new.created_at := now();
   if (select count(*) from public.posts
       where user_id = new.user_id and created_at > now() - interval '1 hour') >= 10 then
     raise exception 'You''ve posted a lot in the last hour. Please wait a while before posting again.';
@@ -67,6 +72,7 @@ create trigger posts_limit before insert on public.posts
 create or replace function public.limit_comments() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
+  new.created_at := now();
   if (select count(*) from public.comments
       where user_id = new.user_id and created_at > now() - interval '1 hour') >= 30 then
     raise exception 'You''ve commented a lot in the last hour. Please wait a while before commenting again.';
@@ -97,27 +103,39 @@ drop policy if exists "own or moderator read" on public.posts;
 create policy "own or moderator read" on public.posts
   for select to authenticated using (user_id = auth.uid() or public.is_moderator());
 
+-- Only the poster deletes for good. Moderators hide instead, which can be undone and is logged.
 drop policy if exists "own or moderator delete" on public.posts;
-create policy "own or moderator delete" on public.posts
-  for delete to authenticated using (user_id = auth.uid() or public.is_moderator());
+drop policy if exists "own delete" on public.posts;
+create policy "own delete" on public.posts
+  for delete to authenticated using (user_id = auth.uid());
 
 drop policy if exists "moderators hide" on public.posts;
 create policy "moderators hide" on public.posts
   for update to authenticated
   using (public.is_moderator()) with check (public.is_moderator());
 
+-- Comments go on public photos (or your own), not on hidden or still-waiting ones.
+create or replace function public.can_comment_on(p_post uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.posts p where p.id = p_post
+                 and ((p.status = 'visible' and p.approved) or p.user_id = auth.uid()));
+$$;
+revoke execute on function public.can_comment_on(uuid) from public, anon;
+grant execute on function public.can_comment_on(uuid) to authenticated;
+
 drop policy if exists "signed-in users comment" on public.comments;
 create policy "signed-in users comment" on public.comments
   for insert to authenticated
-  with check (user_id = auth.uid() and status = 'visible' and hidden_by is null);
+  with check (user_id = auth.uid() and status = 'visible' and hidden_by is null and public.can_comment_on(post_id));
 
 drop policy if exists "own or moderator read" on public.comments;
 create policy "own or moderator read" on public.comments
   for select to authenticated using (user_id = auth.uid() or public.is_moderator());
 
 drop policy if exists "own or moderator delete" on public.comments;
-create policy "own or moderator delete" on public.comments
-  for delete to authenticated using (user_id = auth.uid() or public.is_moderator());
+drop policy if exists "own delete" on public.comments;
+create policy "own delete" on public.comments
+  for delete to authenticated using (user_id = auth.uid());
 
 drop policy if exists "moderators hide" on public.comments;
 create policy "moderators hide" on public.comments
@@ -156,6 +174,8 @@ create or replace view public.public_comments as
   where c.status = 'visible';
 
 grant select on public.public_posts, public.public_comments to anon, authenticated;
+-- Read only (see the note in schema.sql): otherwise anyone could rewrite or delete posts through them.
+revoke insert, update, delete, truncate, references, trigger on public.public_posts, public.public_comments from anon, authenticated;
 
 -- Clean up the helper function from the first version of this script, if it's there.
 -- (Safe now: the views above no longer use it.)
@@ -189,10 +209,10 @@ create policy "members upload own community photos" on storage.objects
   with check (bucket_id = 'community-photos' and (storage.foldername(name))[1] = auth.uid()::text);
 
 drop policy if exists "own or moderator delete community photos" on storage.objects;
-create policy "own or moderator delete community photos" on storage.objects
+drop policy if exists "own delete community photos" on storage.objects;
+create policy "own delete community photos" on storage.objects
   for delete to authenticated
-  using (bucket_id = 'community-photos'
-         and ((storage.foldername(name))[1] = auth.uid()::text or public.is_moderator()));
+  using (bucket_id = 'community-photos' and (storage.foldername(name))[1] = auth.uid()::text);
 
 -- ---------- "Report this" from visitors ----------
 -- Signed-in people can flag a photo or comment. Only moderators (experts and editors) can read
@@ -208,9 +228,14 @@ create table if not exists public.flags (
 );
 alter table public.flags enable row level security;
 
+-- A report is never deleted, only marked dealt with (resolved_at), through dismiss_flags() or a
+-- moderator's decision. So the same person can't report an item again after it is restored, and
+-- moderators can't quietly wipe reports. Moderators see the reasons but not who reported.
+alter table public.flags add column if not exists resolved_at timestamptz;
 revoke all on public.flags from anon;
-revoke update on public.flags from authenticated;
-grant select, insert, delete on public.flags to authenticated;
+revoke update, delete, select on public.flags from authenticated;
+grant insert on public.flags to authenticated;
+grant select (id, created_at, kind, item_id, reason) on public.flags to authenticated;
 
 drop policy if exists "signed-in users report" on public.flags;
 create policy "signed-in users report" on public.flags
@@ -218,15 +243,25 @@ create policy "signed-in users report" on public.flags
 
 drop policy if exists "moderators read reports" on public.flags;
 create policy "moderators read reports" on public.flags
-  for select to authenticated using (public.is_moderator());
+  for select to authenticated using (public.is_moderator() and resolved_at is null);
 
 drop policy if exists "moderators clear reports" on public.flags;
-create policy "moderators clear reports" on public.flags
-  for delete to authenticated using (public.is_moderator());
+
+-- Moderators: "Dismiss reports" on an item. Logged.
+create or replace function public.dismiss_flags(p_kind text, p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_moderator() then raise exception 'Experts and editors only.'; end if;
+  update public.flags set resolved_at = now() where kind = p_kind and item_id = p_id and resolved_at is null;
+  if found then perform public.log_action('reports_dismissed', p_kind || ':' || p_id, null); end if;
+end $$;
+revoke execute on function public.dismiss_flags(text, uuid) from public, anon;
+grant execute on function public.dismiss_flags(text, uuid) to authenticated;
 
 create or replace function public.limit_flags() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
+  new.created_at := now();
   if (select count(*) from public.flags
       where user_id = new.user_id and created_at > now() - interval '1 hour') >= 20 then
     raise exception 'You''ve sent a lot of reports in the last hour. Please wait a while.';
@@ -236,3 +271,8 @@ end $$;
 drop trigger if exists flags_limit on public.flags;
 create trigger flags_limit before insert on public.flags
   for each row execute function public.limit_flags();
+
+-- Pull back anything dated in the future (it would count against the hourly limits forever).
+update public.posts set created_at = now() where created_at > now();
+update public.comments set created_at = now() where created_at > now();
+update public.flags set created_at = now() where created_at > now();

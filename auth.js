@@ -151,14 +151,28 @@
     return { data, error, missing };
   }
 
-  const DEMO_REQ = "phragDemoRequests", DEMO_MEM = "phragDemoMembers";
+  // Demo: the demo member is an owner unless phragDemoOwner = "0" (set by the tests), and the
+  // activity log is a list in this browser.
+  const DEMO_REQ = "phragDemoRequests", DEMO_MEM = "phragDemoMembers", DEMO_LOG = "phragDemoAudit";
   const load = (k) => { try { return JSON.parse(localStorage.getItem(k) || "[]"); } catch (e) { return []; } };
   const store = (k, v) => localStorage.setItem(k, JSON.stringify(v));
   function demoAccess(fn, a) {
     let req = load(DEMO_REQ), mem = load(DEMO_MEM);
     const ok = (data) => ({ data: data === undefined ? null : data, error: null, missing: false });
     const now = new Date().toISOString();
+    const owner = localStorage.getItem("phragDemoOwner") !== "0";
+    const refuse = (message) => ({ data: null, error: { message }, missing: false });
+    const log = (action, target, details) => {
+      const all = load(DEMO_LOG);
+      all.push({ id: all.length + 1, at: now, actor_email: "Demo member", action, target, details });
+      store(DEMO_LOG, all.slice(-500));
+    };
     switch (fn) {
+      case "is_owner": return ok(owner);
+      case "list_audit_log": {
+        const all = load(DEMO_LOG).reverse().filter((r) => a.p_before == null || r.id < a.p_before);
+        return ok(all.slice(0, a.p_limit || 100));
+      }
       case "my_access_requests": return ok([]); // the demo member already has both roles
       case "list_access_requests": return ok(req);
       case "count_access_requests": return ok(req.length);
@@ -166,6 +180,8 @@
       case "decide_access_request": {
         const r = req.find((x) => x.user_id === a.p_user && x.role === a.p_role);
         if (!r) return { data: null, error: { message: "That request is gone. Someone may have already handled it." }, missing: false };
+        if (a.p_approve && r.role === "editor" && !owner) return refuse("Only an owner can make someone an editor. Ask an owner to approve this one.");
+        log(a.p_approve ? "request_approved" : "request_declined", r.email, { role: r.role });
         store(DEMO_REQ, req.filter((x) => x !== r));
         if (a.p_approve && !mem.some((m) => m.email === r.email && m.role === r.role)) {
           mem.push({ email: r.email, role: r.role, note: "Approved on the website (demo)", added_at: now });
@@ -176,6 +192,8 @@
       case "add_member": {
         const email = String(a.p_email || "").trim().toLowerCase();
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { data: null, error: { message: "That doesn't look like an email address." }, missing: false };
+        if (a.p_role === "editor" && !owner) return refuse("Only an owner can make someone an editor.");
+        if (!mem.some((m) => m.email === email && m.role === a.p_role)) log("member_added", email, { role: a.p_role });
         if (!mem.some((m) => m.email === email && m.role === a.p_role)) mem.push({ email, role: a.p_role, note: "Added on the website (demo)", added_at: now });
         store(DEMO_MEM, mem);
         store(DEMO_REQ, req.filter((x) => !(x.email === email && x.role === a.p_role)));
@@ -188,9 +206,13 @@
         return ok(posts.filter((p) => p.status === "visible" && p.approved === false).length
           + posts.filter(review).length + comments.filter(review).length);
       }
-      case "remove_member":
-        store(DEMO_MEM, mem.filter((m) => !(m.email === String(a.p_email).toLowerCase() && m.role === a.p_role)));
+      case "remove_member": {
+        if (a.p_role === "editor" && !owner) return refuse("Only an owner can take editor access away.");
+        const left = mem.filter((m) => !(m.email === String(a.p_email).toLowerCase() && m.role === a.p_role));
+        if (left.length < mem.length) log("member_removed", String(a.p_email).toLowerCase(), { role: a.p_role });
+        store(DEMO_MEM, left);
         return ok();
+      }
       default: return ok();
     }
   }

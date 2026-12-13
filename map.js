@@ -116,11 +116,19 @@ const store = {
       localStorage.setItem(DEMO_KEY, JSON.stringify(left));
       return;
     }
-    const { data, error } = await sb.from("reports").delete().eq("id", id).eq("status", "rejected").select("id, photo_path");
-    if (error) throw error;
-    if (!data.length) throw new Error("not deleted (already gone, no longer rejected, or members.sql not re-run)");
-    if (data[0].photo_path) { // its photo goes too; if that fails the report is still gone
-      const { error: e2 } = await sb.storage.from("report-photos").remove([data[0].photo_path]);
+    // delete_rejected_report (members.sql) only allows it 7 days after the rejection, logs it,
+    // and returns the photo's path. Before that SQL is run, fall back to a plain delete.
+    let photo = null;
+    const res = await sb.rpc("delete_rejected_report", { p_id: id });
+    if (res.error && /delete_rejected_report|PGRST202|42883/.test(res.error.message + res.error.code)) {
+      const { data, error } = await sb.from("reports").delete().eq("id", id).eq("status", "rejected").select("id, photo_path");
+      if (error) throw error;
+      if (!data.length) throw new Error("not deleted (already gone, no longer rejected, or members.sql not re-run)");
+      photo = data[0].photo_path;
+    } else if (res.error) throw Object.assign(new Error(res.error.message), { refused: true });
+    else photo = res.data;
+    if (photo) { // its photo goes too; if that fails the report is still gone
+      const { error: e2 } = await sb.storage.from("report-photos").remove([photo]);
       if (e2) console.error(e2);
     }
   },
@@ -338,7 +346,7 @@ function resultRow(content, isNote) {
 function goTo(r) {
   results.hidden = true;
   if (searchPin) map.removeLayer(searchPin);
-  searchPin = L.marker([r.lat, r.lng]).addTo(map).bindPopup(r.name).openPopup();
+  searchPin = L.marker([r.lat, r.lng]).addTo(map).bindPopup(document.createTextNode(r.name)).openPopup(); // text, never HTML
   if (r.bounds) map.fitBounds(r.bounds, { maxZoom: 17, padding: [30, 30] });
   else map.setView([r.lat, r.lng], 15);
 }
@@ -1416,6 +1424,7 @@ async function renderDecided({ fetchItems, boxId, countId, emptyText, errorText,
           console.error(err);
           del.disabled = false;
           del.textContent = "Couldn't delete, try again";
+          if (err && err.refused) { del.textContent = "Can't delete yet"; del.title = err.message; alert(err.message); }
         }
       });
       actions.append(del);

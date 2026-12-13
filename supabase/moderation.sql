@@ -14,6 +14,15 @@
 --
 -- community.sql defines the same "approved" column, public views and photo check as this file,
 -- so re-running either file keeps unapproved photos out of public view.
+--
+-- Guard rails against a careless or hostile moderator (the activity log is in members.sql):
+--   - every hide, restore, keep-hidden, approval, block, unblock and email look-up is logged, and
+--     hidden_by is always the person who did it (it can't be forged or left blank to fake an
+--     automatic hide);
+--   - moderators can hide but not delete other people's things (community.sql);
+--   - blocking is limited to 10 an hour per moderator, and can't be used on someone whose role
+--     was taken away in the last 7 days;
+--   - email look-ups are capped at 200 items at a time.
 
 -- ---------- 1. Approval ----------
 alter table public.posts add column if not exists approved boolean not null default true;
@@ -46,6 +55,7 @@ create or replace view public.public_comments as
   where c.status = 'visible';
 
 grant select on public.public_posts, public.public_comments to anon, authenticated;
+revoke insert, update, delete, truncate, references, trigger on public.public_posts, public.public_comments from anon, authenticated;
 
 create or replace function public.photo_is_visible(path text) returns boolean
 language sql stable security definer set search_path = public as $$
@@ -115,45 +125,92 @@ drop trigger if exists flags_refuse_blocked on public.flags;
 create trigger flags_refuse_blocked before insert on public.flags
   for each row execute function public.refuse_blocked();
 
--- Moderators only: approve a waiting photo.
+-- Moderators only: approve a waiting photo. Remembers who approved it and when.
+alter table public.posts add column if not exists approved_by uuid references auth.users (id) on delete set null;
+alter table public.posts add column if not exists approved_at timestamptz;
 create or replace function public.approve_post(p_id uuid) returns void
 language plpgsql security definer set search_path = public as $$
 begin
   if not public.is_moderator() then raise exception 'Experts and editors only.'; end if;
-  update public.posts set approved = true where id = p_id;
-  if not found then raise exception 'That photo is gone. Someone may have already handled it.'; end if;
+  update public.posts set approved = true, approved_by = auth.uid(), approved_at = now()
+  where id = p_id and not approved;
+  if not found then
+    if exists (select 1 from public.posts where id = p_id) then return; end if;
+    raise exception 'That photo is gone. Someone may have already handled it.';
+  end if;
+  perform public.log_action('post_approved', 'posts:' || p_id, null);
 end $$;
 revoke execute on function public.approve_post(uuid) from public, anon;
 grant execute on function public.approve_post(uuid) to authenticated;
 
 -- ---------- 2. Auto-hide after 3 different reports ----------
+-- Only reports that are still open count, and only from accounts at least a day old, so a few
+-- brand-new throwaway accounts can't hide things. Experts' and editors' posts are never hidden
+-- automatically (a moderator can still hide them).
 create or replace function public.auto_hide_reported() returns trigger
 language plpgsql security definer set search_path = public as $$
+declare
+  v_author uuid;
+  v_hid boolean;
 begin
-  if (select count(distinct user_id) from public.flags
-      where kind = new.kind and item_id = new.item_id) >= 3 then
-    if new.kind = 'post' then
-      update public.posts set status = 'hidden', hidden_by = null where id = new.item_id and status = 'visible';
-    else
-      update public.comments set status = 'hidden', hidden_by = null where id = new.item_id and status = 'visible';
-    end if;
+  if (select count(distinct f.user_id) from public.flags f join auth.users u on u.id = f.user_id
+      where f.kind = new.kind and f.item_id = new.item_id and f.resolved_at is null
+        and u.created_at < now() - interval '1 day') < 3 then
+    return null;
   end if;
+  if new.kind = 'post' then select user_id into v_author from public.posts where id = new.item_id;
+  else select user_id into v_author from public.comments where id = new.item_id;
+  end if;
+  if v_author is null or public.user_is_member(v_author) then return null; end if;
+  perform set_config('phrag.auto_hide', 'on', true);  -- lets stamp_moderation() keep hidden_by empty
+  if new.kind = 'post' then
+    update public.posts set status = 'hidden', hidden_by = null where id = new.item_id and status = 'visible';
+  else
+    update public.comments set status = 'hidden', hidden_by = null where id = new.item_id and status = 'visible';
+  end if;
+  v_hid := found;
+  perform set_config('phrag.auto_hide', 'off', true);
+  if v_hid then perform public.log_action('auto_hidden', new.kind || ':' || new.item_id, null); end if;
   return null;
 end $$;
 drop trigger if exists flags_auto_hide on public.flags;
 create trigger flags_auto_hide after insert on public.flags
   for each row execute function public.auto_hide_reported();
 
+-- Who hid or restored something is always the person signed in, and every such decision is
+-- logged. (Only the automatic hide above may leave hidden_by empty.)
+create or replace function public.stamp_moderation() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if current_setting('phrag.auto_hide', true) = 'on' then return new; end if;
+  if new.status is distinct from old.status or new.hidden_by is distinct from old.hidden_by then
+    new.hidden_by := case when new.status = 'hidden' then auth.uid() else null end;
+    if coalesce(current_setting('phrag.quiet', true), '') <> 'on' then
+      perform public.log_action(
+        case when new.status = 'visible' then 'restored' when old.status = 'hidden' then 'kept_hidden' else 'hidden' end,
+        tg_table_name || ':' || new.id, jsonb_build_object('author', new.author_name));
+    end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists posts_stamp_moderation on public.posts;
+create trigger posts_stamp_moderation before update on public.posts
+  for each row execute function public.stamp_moderation();
+drop trigger if exists comments_stamp_moderation on public.comments;
+create trigger comments_stamp_moderation before update on public.comments
+  for each row execute function public.stamp_moderation();
+
 -- When a moderator decides (hides, keeps hidden, or restores), the reports have been dealt with:
--- clear them, so old reports don't hide a restored item again on the next report.
--- (The automatic hide above leaves hidden_by empty and keeps the reports for moderators to read.)
+-- mark them resolved (never deleted), so old reports don't hide a restored item again and the
+-- same people can't report it again. The automatic hide keeps them open for moderators to read.
 create or replace function public.clear_flags_on_decision() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
   if (new.status, new.hidden_by) is distinct from (old.status, old.hidden_by)
      and (new.status = 'visible' or new.hidden_by is not null) then
-    delete from public.flags
-    where item_id = new.id and kind = (case when tg_table_name = 'posts' then 'post' else 'comment' end);
+    update public.flags set resolved_at = now()
+    where item_id = new.id and resolved_at is null
+      and kind = (case when tg_table_name = 'posts' then 'post' else 'comment' end);
   end if;
   return null;
 end $$;
@@ -174,10 +231,10 @@ begin
   return (select count(*) from public.posts where status = 'visible' and not approved)
        + (select count(*) from public.posts p
           where (p.status = 'hidden' and p.hidden_by is null)
-             or (p.status = 'visible' and exists (select 1 from public.flags f where f.kind = 'post' and f.item_id = p.id)))
+             or (p.status = 'visible' and exists (select 1 from public.flags f where f.kind = 'post' and f.item_id = p.id and f.resolved_at is null)))
        + (select count(*) from public.comments c
           where (c.status = 'hidden' and c.hidden_by is null)
-             or (c.status = 'visible' and exists (select 1 from public.flags f where f.kind = 'comment' and f.item_id = c.id)));
+             or (c.status = 'visible' and exists (select 1 from public.flags f where f.kind = 'comment' and f.item_id = c.id and f.resolved_at is null)));
 end $$;
 revoke execute on function public.count_moderation() from public, anon;
 grant execute on function public.count_moderation() to authenticated;
@@ -200,6 +257,16 @@ begin
   if public.user_is_member(v_user) then
     raise exception 'That person is an expert or editor. Remove their role on My account first.';
   end if;
+  -- Taking someone's role away and then blocking them would silence a colleague: wait a week.
+  if exists (select 1 from public.audit_log a join auth.users u on lower(u.email) = a.target
+             where u.id = v_user and a.action = 'member_removed' and a.at > now() - interval '7 days') then
+    raise exception 'That person had a team role until recently. Ask an owner before blocking them.';
+  end if;
+  if (select count(*) from public.audit_log where actor_id = auth.uid() and action = 'blocked'
+      and at > now() - interval '1 hour') >= 10 then
+    raise exception 'You''ve blocked a lot of accounts in the last hour. Please wait a while.';
+  end if;
+  perform set_config('phrag.quiet', 'on', true);  -- one log entry for the block, not one per post
 
   with h as (update public.posts set status = 'hidden', hidden_by = auth.uid()
              where user_id = v_user and status = 'visible' returning id)
@@ -213,6 +280,9 @@ begin
   on conflict (user_id) do update
     set hidden_posts = blocked_users.hidden_posts || excluded.hidden_posts,
         hidden_comments = blocked_users.hidden_comments || excluded.hidden_comments;
+  perform set_config('phrag.quiet', 'off', true);
+  perform public.log_action('blocked', (select lower(email) from auth.users where id = v_user),
+    jsonb_build_object('reason', left(btrim(coalesce(p_reason, '')), 300), 'posts', cardinality(v_posts), 'comments', cardinality(v_comments)));
 end $$;
 revoke execute on function public.block_author(text, uuid, text) from public, anon;
 grant execute on function public.block_author(text, uuid, text) to authenticated;
@@ -227,10 +297,14 @@ begin
   if not public.is_moderator() then raise exception 'Experts and editors only.'; end if;
   delete from public.blocked_users where user_id = p_user returning * into b;
   if b.user_id is null then return; end if;
+  perform set_config('phrag.quiet', 'on', true);
   update public.posts set status = 'visible', hidden_by = null
     where id = any (b.hidden_posts) and status = 'hidden';
   update public.comments set status = 'visible', hidden_by = null
     where id = any (b.hidden_comments) and status = 'hidden';
+  perform set_config('phrag.quiet', 'off', true);
+  perform public.log_action('unblocked', (select lower(email) from auth.users where id = p_user),
+    jsonb_build_object('blocked_at', b.blocked_at, 'reason', b.reason));
 end $$;
 revoke execute on function public.unblock_user(uuid) from public, anon;
 grant execute on function public.unblock_user(uuid) to authenticated;
@@ -256,9 +330,12 @@ grant execute on function public.list_blocked() to authenticated;
 -- The sign-in email behind each post or comment id given. Everyone else gets nothing back.
 create or replace function public.author_emails(p_kind text, p_ids uuid[])
 returns table (id uuid, email text)
-language plpgsql stable security definer set search_path = public as $$
+language plpgsql security definer set search_path = public as $$
 begin
   if not public.is_moderator() then return; end if;
+  if cardinality(p_ids) > 200 then raise exception 'At most 200 at a time.'; end if;
+  if coalesce(cardinality(p_ids), 0) = 0 then return; end if;
+  perform public.log_action('emails_viewed', p_kind, jsonb_build_object('count', cardinality(p_ids)));
   if p_kind = 'post' then
     return query select p.id, u.email::text from public.posts p join auth.users u on u.id = p.user_id
                  where p.id = any (p_ids);
@@ -269,3 +346,21 @@ begin
 end $$;
 revoke execute on function public.author_emails(text, uuid[]) from public, anon;
 grant execute on function public.author_emails(text, uuid[]) to authenticated;
+
+-- ---------- Upload limit for Neighborhood photos ----------
+-- At most 20 photos an hour per person, and none from a blocked account.
+create or replace function public.community_upload_ok() returns boolean
+language sql stable security definer set search_path = public as $$
+  select auth.uid() is not null and not public.is_blocked(auth.uid())
+     and (select count(*) from storage.objects
+          where bucket_id = 'community-photos' and name like auth.uid()::text || '/%'
+            and created_at > now() - interval '1 hour') < 20;
+$$;
+revoke execute on function public.community_upload_ok() from public, anon;
+grant execute on function public.community_upload_ok() to authenticated;
+
+drop policy if exists "members upload own community photos" on storage.objects;
+create policy "members upload own community photos" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'community-photos' and (storage.foldername(name))[1] = auth.uid()::text
+              and public.community_upload_ok());

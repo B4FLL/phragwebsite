@@ -59,6 +59,10 @@ create or replace view public.public_reports as
   where status <> 'rejected';
 
 grant select on public.public_reports to anon, authenticated;
+-- Views are for reading only. Supabase gives visitors every right on new tables and views by
+-- default, and a simple view like this one would otherwise let anyone change or delete reports
+-- through it (the view skips the table's row rules). Every public_* view does the same.
+revoke insert, update, delete, truncate, references, trigger on public.public_reports from anon, authenticated;
 grant insert on public.reports to anon, authenticated;
 
 
@@ -69,8 +73,21 @@ grant insert on public.reports to anon, authenticated;
 -- from many addresses.
 alter table public.reports add column if not exists submitter_hash text;
 
-create or replace function public.limit_reports() returns trigger
-language plpgsql security definer set search_path = public as $$
+-- A secret only the database knows, mixed into those hashes so they can't be turned back into an
+-- address by trying every possible one. No policies and no grants: nobody reads it from the site.
+create table if not exists public.private_settings (
+  name  text primary key,
+  value text not null
+);
+alter table public.private_settings enable row level security;
+revoke all on public.private_settings from anon, authenticated;
+insert into public.private_settings (name, value)
+values ('hash_pepper', md5(random()::text || clock_timestamp()::text) || md5(random()::text || gen_random_uuid()::text))
+on conflict (name) do nothing;
+
+-- The one-way hash of a connection, for spam limits. Used by limit_reports() and site-history.sql.
+create or replace function public.connection_hash(p_kind text) returns text
+language plpgsql stable security definer set search_path = public as $$
 declare
   headers json;
   ip text;
@@ -81,7 +98,21 @@ begin
   end;
   ip := coalesce(headers ->> 'cf-connecting-ip',
                  trim(split_part(coalesce(headers ->> 'x-forwarded-for', ''), ',', 1)), '');
-  new.submitter_hash := case when ip = '' then null else md5('phrag-reports:' || ip) end;  -- never trust a value sent by the client
+  if ip = '' then return null; end if;
+  return md5((select value from public.private_settings where name = 'hash_pepper') || ':' || p_kind || ':' || ip);
+end $$;
+revoke execute on function public.connection_hash(text) from public, anon, authenticated;
+
+create or replace function public.limit_reports() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  -- The time comes from the database: a back-dated or future-dated report would dodge the limits
+  -- below or block everyone else.
+  new.created_at := now();
+  new.submitter_hash := public.connection_hash('reports');  -- never trust a value sent by the client
+  -- Hashes are only needed for the last hour's limit: forget older ones.
+  update public.reports set submitter_hash = null
+  where submitter_hash is not null and created_at < now() - interval '2 hours';
 
   if new.submitter_hash is not null and
      (select count(*) from public.reports
@@ -97,3 +128,9 @@ end $$;
 drop trigger if exists reports_limit on public.reports;
 create trigger reports_limit before insert on public.reports
   for each row execute function public.limit_reports();
+
+-- Hashes made before the secret existed could be reversed: drop them all (this only resets the
+-- hourly limit once). Pull back any report dated in the future (it would count against the
+-- hourly limit forever).
+update public.reports set submitter_hash = null where submitter_hash is not null;
+update public.reports set created_at = now() where created_at > now();

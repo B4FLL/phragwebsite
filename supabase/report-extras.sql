@@ -51,8 +51,10 @@ create policy "experts read report photos" on storage.objects
   for select to authenticated
   using (bucket_id = 'report-photos' and public.is_expert());
 
--- So deleting a rejected report for good can take its photo with it.
+-- So deleting a rejected report for good can take its photo with it. Only a photo that no report
+-- uses any more can be deleted, so the photos of existing reports can't be wiped.
 drop policy if exists "experts delete report photos" on storage.objects;
 create policy "experts delete report photos" on storage.objects
   for delete to authenticated
-  using (bucket_id = 'report-photos' and public.is_expert());
+  using (bucket_id = 'report-photos' and public.is_expert()
+         and not exists (select 1 from public.reports r where r.photo_path = storage.objects.name));

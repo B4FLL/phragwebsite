@@ -63,11 +63,21 @@
         localStorage.setItem(DEMO_KEY, JSON.stringify(left));
         return;
       }
-      const { data, error } = await sb.from("reports").delete().eq("id", id).eq("status", "rejected").select("id, photo_path");
-      if (error) throw error;
-      if (!data.length) throw { code: "STALE" };
-      if (data[0].photo_path) { // its photo goes too; if that fails the report is still gone
-        const { error: e2 } = await sb.storage.from("report-photos").remove([data[0].photo_path]);
+      // delete_rejected_report (members.sql) only allows it 7 days after the rejection, logs it,
+      // and returns the photo's path. Before that SQL is run, fall back to a plain delete.
+      let photo = null;
+      const res = await sb.rpc("delete_rejected_report", { p_id: id });
+      if (res.error && /delete_rejected_report|PGRST202|42883/.test(res.error.message + res.error.code)) {
+        const { data, error } = await sb.from("reports").delete().eq("id", id).eq("status", "rejected").select("id, photo_path");
+        if (error) throw error;
+        if (!data.length) throw { code: "STALE" };
+        photo = data[0].photo_path;
+      } else if (res.error) {
+        if (/gone|Only rejected/.test(res.error.message)) throw { code: "STALE" };
+        throw { code: "REFUSED", message: res.error.message };
+      } else photo = res.data;
+      if (photo) { // its photo goes too; if that fails the report is still gone
+        const { error: e2 } = await sb.storage.from("report-photos").remove([photo]);
         if (e2) console.error(e2);
       }
     },
@@ -338,7 +348,9 @@
         done.push({ report: c.report, status: c.status, before });
       } catch (err) {
         console.error(err);
-        if (err && err.code === "STALE") stale++; else failed++;
+        if (err && err.code === "STALE") stale++;
+        else if (err && err.code === "REFUSED") refused = err.message;
+        else failed++;
       }
       if (changes.length > 1) toast(`Saving ${done.length + stale + failed} of ${changes.length}…`);
     }
@@ -393,7 +405,7 @@
     if (!confirm(`Delete ${many ? list.length + " rejected reports" : "this rejected report"} for good?\n\n` +
       `${many ? "They" : "It"} can't be brought back. Use Return to review instead if ${many ? "any" : "it"} might be real.`)) return;
     setBusy(true);
-    let gone = 0, stale = 0, failed = 0;
+    let gone = 0, stale = 0, failed = 0, refused = "";
     for (const r of list) {
       try {
         await store.removeRejected(r.id);
@@ -403,7 +415,9 @@
         gone++;
       } catch (err) {
         console.error(err);
-        if (err && err.code === "STALE") stale++; else failed++;
+        if (err && err.code === "STALE") stale++;
+        else if (err && err.code === "REFUSED") refused = err.message;
+        else failed++;
       }
       if (many) toast(`Deleting ${gone + stale + failed} of ${list.length}…`);
     }
@@ -414,6 +428,7 @@
     if (gone) parts.push(`${gone} report${gone === 1 ? "" : "s"} deleted for good.`);
     if (stale) parts.push(`${stale} skipped: already deleted or no longer rejected.`);
     if (failed) parts.push(`${failed} couldn't be deleted. Check your connection and sign-in, then try again.`);
+    if (refused) parts.push(refused);
     toast(parts.join(" "), false);
     renderList();
     renderDetail();

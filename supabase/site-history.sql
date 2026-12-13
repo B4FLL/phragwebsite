@@ -25,6 +25,7 @@ create or replace view public.public_reports as
   from public.reports
   where status <> 'rejected';
 grant select on public.public_reports to anon, authenticated;
+revoke insert, update, delete, truncate, references, trigger on public.public_reports from anon, authenticated;
 
 -- ---------- Checks and treatments ----------
 create table if not exists public.site_events (
@@ -52,10 +53,8 @@ alter table public.site_events enable row level security;
 -- 10 entries per hour from one connection, 200 per hour overall. A report must exist and not be rejected.
 create or replace function public.prepare_site_event() returns trigger
 language plpgsql security definer set search_path = public as $$
-declare
-  headers json;
-  ip text;
 begin
+  new.created_at := now();  -- a back- or future-dated entry would dodge or jam the limits
   new.user_id := auth.uid();
   if new.kind = 'treatment' and new.user_id is null then
     raise exception 'Sign in to log a treatment.';
@@ -64,13 +63,9 @@ begin
        select 1 from public.reports where id = substr(new.site, 8)::uuid and status <> 'rejected') then
     raise exception 'That report no longer exists.';
   end if;
-  begin
-    headers := current_setting('request.headers', true)::json;
-  exception when others then headers := null;
-  end;
-  ip := coalesce(headers ->> 'cf-connecting-ip',
-                 trim(split_part(coalesce(headers ->> 'x-forwarded-for', ''), ',', 1)), '');
-  new.submitter_hash := case when ip = '' then null else md5('phrag-site-events:' || ip) end;
+  new.submitter_hash := public.connection_hash('site-events');  -- see schema.sql
+  update public.site_events set submitter_hash = null
+  where submitter_hash is not null and created_at < now() - interval '2 hours';
   if new.submitter_hash is not null and
      (select count(*) from public.site_events
       where submitter_hash = new.submitter_hash and created_at > now() - interval '1 hour') >= 10 then
@@ -107,17 +102,41 @@ create policy "own entries, experts and editors delete" on public.site_events
   using (user_id = auth.uid() or public.is_expert() or public.is_editor());
 
 -- Whether a treatment worked, updated later by whoever logged it or an expert or editor.
+-- Remembers who changed it and when; a change by someone else is also logged.
+alter table public.site_events add column if not exists outcome_by uuid references auth.users (id) on delete set null;
+alter table public.site_events add column if not exists outcome_at timestamptz;
 create or replace function public.set_treatment_outcome(p_id uuid, p_outcome text)
 returns void language plpgsql security definer set search_path = public as $$
+declare
+  v_owner uuid;
+  v_old text;
 begin
   if p_outcome not in ('not_checked', 'worked', 'partly', 'did_not_work') then
     raise exception 'Unknown follow-up.';
   end if;
-  update public.site_events set outcome = p_outcome
+  select user_id, outcome into v_owner, v_old from public.site_events where id = p_id and kind = 'treatment';
+  update public.site_events set outcome = p_outcome, outcome_by = auth.uid(), outcome_at = now()
   where id = p_id and kind = 'treatment'
     and (user_id = auth.uid() or public.is_expert() or public.is_editor());
   if not found then raise exception 'You can''t change that entry.'; end if;
+  if v_owner is distinct from auth.uid() then
+    perform public.log_action('treatment_outcome_changed', 'site_events:' || p_id,
+      jsonb_build_object('from', v_old, 'to', p_outcome));
+  end if;
 end $$;
+
+-- Deleting an entry someone else added is logged with its contents, so it could be put back.
+create or replace function public.log_site_event_delete() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if old.user_id is distinct from auth.uid() and auth.uid() is not null then
+    perform public.log_action('site_event_deleted', old.site, to_jsonb(old) - 'submitter_hash' - 'user_id');
+  end if;
+  return old;
+end $$;
+drop trigger if exists site_events_log_delete on public.site_events;
+create trigger site_events_log_delete after delete on public.site_events
+  for each row execute function public.log_site_event_delete();
 revoke execute on function public.set_treatment_outcome(uuid, text) from public, anon;
 grant execute on function public.set_treatment_outcome(uuid, text) to authenticated;
 
@@ -146,3 +165,9 @@ create or replace view public.public_site_events as
          coalesce(e.user_id = auth.uid(), false) as is_mine
   from public.site_events e;
 grant select on public.public_site_events to anon, authenticated;
+-- Read only (see the note in schema.sql): otherwise anyone could rewrite or delete history through it.
+revoke insert, update, delete, truncate, references, trigger on public.public_site_events from anon, authenticated;
+
+-- Hashes made before the secret existed could be reversed: drop them. Pull back future dates.
+update public.site_events set submitter_hash = null where submitter_hash is not null;
+update public.site_events set created_at = now() where created_at > now();

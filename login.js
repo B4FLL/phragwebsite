@@ -36,7 +36,23 @@ async function render() {
   if (!member.roleError) {
     showRequests(member);
     if (member.isEditor) showMembers(); else $("manage-members").hidden = true;
+    showModNote(member);
   }
+}
+
+// Experts and editors: say when Neighborhood photos or comments wait for a moderator
+// (supabase/moderation.sql; stays hidden until that file is run).
+async function showModNote(member) {
+  const note = $("mod-note");
+  if (!(member.isEditor || member.isExpert)) { note.hidden = true; return; }
+  const { data } = await access("count_moderation");
+  const n = Number(data) || 0;
+  note.hidden = !n;
+  if (!n) return;
+  const link = document.createElement("a");
+  link.href = "community.html#moderation";
+  link.textContent = "Review them";
+  note.replaceChildren(`${n} Neighborhood ${n === 1 ? "photo or comment needs" : "photos or comments need"} a moderator. `, link);
 }
 
 // ---- Asking for a role ----

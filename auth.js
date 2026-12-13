@@ -34,8 +34,11 @@
 
   async function loadMember() {
     if (demo) {
+      // The demo member has both roles. phragDemoRole = "member" (set by the tests) makes it an
+      // ordinary member instead, to try what a new member sees.
+      const role = localStorage.getItem("phragDemoRole") !== "member";
       return localStorage.getItem("phragDemoMember") === "1"
-        ? { id: "demo-user", email: "Demo member", isEditor: true, isExpert: true, roleError: false }
+        ? { id: "demo-user", email: "Demo member", isEditor: role, isExpert: role, roleError: false }
         : null;
     }
     const { data } = await sb.auth.getSession();
@@ -178,6 +181,13 @@
         store(DEMO_REQ, req.filter((x) => !(x.email === email && x.role === a.p_role)));
         return ok();
       }
+      case "count_moderation": { // same rule as supabase/moderation.sql, on community.js's lists
+        const posts = load("phragPosts"), comments = load("phragComments"), flags = load("phragFlags");
+        const flagged = (id) => flags.some((f) => f.item_id === id);
+        const review = (r) => (r.status === "hidden" && r.auto) || (r.status === "visible" && flagged(r.id));
+        return ok(posts.filter((p) => p.status === "visible" && p.approved === false).length
+          + posts.filter(review).length + comments.filter(review).length);
+      }
       case "remove_member":
         store(DEMO_MEM, mem.filter((m) => !(m.email === String(a.p_email).toLowerCase() && m.role === a.p_role)));
         return ok();
@@ -185,25 +195,32 @@
     }
   }
 
-  // The menu's account button: "Sign in", or "My account" plus, for editors, a number when
-  // people are waiting for access approval. The number links straight to the approvals.
+  // The menu's account button: "Sign in", or "My account" plus, for experts and editors, a number
+  // when something waits for them: access requests (editors) and Neighborhood photos or comments
+  // to review (supabase/moderation.sql). The number links straight to whatever is waiting.
   async function labelAccount(link, member) {
     if (!link) return;
     const turn = (link.phragLabelTurn = (link.phragLabelTurn || 0) + 1); // only the latest call adds a number
     link.textContent = member ? "My account" : "Sign in";
     link.setAttribute("href", "login.html");
-    if (!member || !member.isEditor) return;
-    const { data } = await access("count_access_requests");
-    const n = Number(data) || 0;
-    if (!n || turn !== link.phragLabelTurn) return;
+    if (!member || !(member.isEditor || member.isExpert)) return;
+    const [req, mod] = await Promise.all([
+      member.isEditor ? access("count_access_requests") : { data: 0 },
+      access("count_moderation"),
+    ]);
+    const nReq = Number(req.data) || 0, nMod = Number(mod.data) || 0;
+    if (!(nReq + nMod) || turn !== link.phragLabelTurn) return;
+    const parts = [];
+    if (nReq) parts.push(nReq === 1 ? "1 access request waiting" : `${nReq} access requests waiting`);
+    if (nMod) parts.push(nMod === 1 ? "1 Neighborhood item to review" : `${nMod} Neighborhood items to review`);
     const badge = document.createElement("span");
     badge.className = "nav-count";
-    badge.textContent = n;
+    badge.textContent = nReq + nMod;
     const hidden = document.createElement("span");
     hidden.className = "visually-hidden";
-    hidden.textContent = n === 1 ? " (1 access request waiting)" : ` (${n} access requests waiting)`;
+    hidden.textContent = ` (${parts.join(", ")})`;
     link.append(" ", badge, hidden);
-    link.setAttribute("href", "login.html#manage-members");
+    link.setAttribute("href", nReq ? "login.html#manage-members" : "community.html#moderation");
   }
 
   window.phrag = { cfg, demo, sb, getMember, savedSignIn, photoUrls, googleEnabled, signInWithGoogle, access, labelAccount };

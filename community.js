@@ -3,7 +3,7 @@
 // With no Supabase keys in config.js it runs in demo mode (everything stays in this browser).
 // All text is written with textContent, never as HTML.
 
-const { cfg, demo, sb, getMember, photoUrls } = window.phrag;
+const { cfg, demo, sb, getMember, photoUrls, access, labelAccount } = window.phrag;
 const $ = (id) => document.getElementById(id);
 
 const BUCKET = "community-photos";
@@ -22,6 +22,11 @@ let hashHandled = false; // has the link's #post-... jump already happened?
 let postLimit = PAGE_SIZE; // how many photos to ask for (grows with "Show more photos")
 let loadFailed = false;  // did the last photo load fail? (keeps the error text from being overwritten)
 let guess = "all";       // identification filter: "all", "invasive", "native" or "unsure"
+let modReady = false;    // has supabase/moderation.sql been run? (approval, blocking, emails)
+let pending = [];        // photos waiting for approval: all of them for moderators, your own for others
+let emails = {};         // moderators only: post/comment id -> the sign-in email of whoever wrote it
+let flagKinds = {};      // moderators only: reported item id -> "post" or "comment"
+const isMod = () => !!(me && (me.isExpert || me.isEditor));
 
 // ---------- Tiny DOM helper ----------
 function h(tag, props, ...kids) {
@@ -45,13 +50,22 @@ const DEMO_POSTS = "phragPosts", DEMO_COMMENTS = "phragComments";
 const readDemo = (k) => JSON.parse(localStorage.getItem(k) || "[]");
 const writeDemo = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 const round = (n) => Math.round(n * 100) / 100;
+const DEMO_BLOCKED = "phragBlocked";
+const demoKey = (table) => (table === "posts" ? DEMO_POSTS : DEMO_COMMENTS);
+const demoClearFlags = (id) => writeDemo("phragFlags", readDemo("phragFlags").filter((f) => f.item_id !== id));
+// Errors from our own moderation functions are plain sentences meant for people: show them.
+const rpc = async (fn, args) => {
+  const { data, error } = await access(fn, args);
+  if (error) throw error;
+  return data;
+};
 
 const store = {
   async listPosts(limit = PAGE_SIZE) {
     if (demo) {
       const comments = readDemo(DEMO_COMMENTS);
       return readDemo(DEMO_POSTS)
-        .filter((p) => p.status === "visible")
+        .filter((p) => p.status === "visible" && p.approved !== false)
         .map((p) => ({
           ...p,
           imageUrl: p.image_url,
@@ -77,10 +91,15 @@ const store = {
         r.readAsDataURL(blob);
       });
       const all = readDemo(DEMO_POSTS);
-      all.push({ ...post, id: "demo-" + Date.now(), created_at: new Date().toISOString(), user_id: me.id,
-        image_url, status: "visible", author_is_expert: me.isExpert });
+      // Same rule as supabase/moderation.sql: experts, editors and members with 3 approved photos
+      // go straight up; everyone else waits for a moderator.
+      const approved = me.isExpert || me.isEditor
+        || all.filter((p) => p.user_id === me.id && p.status === "visible" && p.approved !== false).length >= 3;
+      const id = "demo-" + Date.now();
+      all.push({ ...post, id, created_at: new Date().toISOString(), user_id: me.id, email: me.email,
+        image_url, status: "visible", approved, author_is_expert: me.isExpert });
       writeDemo(DEMO_POSTS, all);
-      return;
+      return { id };
     }
     const image_path = `${me.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
     const up = await sb.storage.from(BUCKET).upload(image_path, blob, { contentType: "image/jpeg", cacheControl: "31536000" });
@@ -90,6 +109,103 @@ const store = {
       await sb.storage.from(BUCKET).remove([image_path]); // don't leave an orphan photo behind
       throw error;
     }
+    return { image_path };
+  },
+
+  // Photos waiting for approval. Moderators get all of them; anyone else only their own
+  // (the database's read rule does that). Empty until supabase/moderation.sql is run.
+  async listPending() {
+    if (!me || !modReady) return [];
+    if (demo) {
+      return readDemo(DEMO_POSTS)
+        .filter((p) => p.status === "visible" && p.approved === false && (isMod() || p.user_id === me.id))
+        .map((p) => ({ ...p, imageUrl: p.image_url, is_mine: p.user_id === me.id }))
+        .reverse();
+    }
+    const { data, error } = await sb.from("posts")
+      .select("id,created_at,user_id,author_name,lat,lng,precise,taken_on,id_guess,caption,image_path")
+      .eq("status", "visible").eq("approved", false).order("created_at", { ascending: false }).limit(100);
+    if (error) { console.error(error); return []; }
+    const urls = await photoUrls(BUCKET, data.map((p) => p.image_path).filter((x) => SAFE_PATH.test(x)));
+    return data.map((p) => ({ ...p, imageUrl: urls[p.image_path] || "", is_mine: p.user_id === me.id }));
+  },
+
+  async approve(id) {
+    if (demo) {
+      const all = readDemo(DEMO_POSTS);
+      const row = all.find((r) => r.id === id);
+      if (!row) throw { message: "That photo is gone. Someone may have already handled it." };
+      row.approved = true;
+      writeDemo(DEMO_POSTS, all);
+      return;
+    }
+    await rpc("approve_post", { p_id: id });
+  },
+
+  // Moderators only: the sign-in email behind each post or comment (kind "post" or "comment").
+  async emailsFor(kind, ids) {
+    if (!isMod() || !modReady || !ids.length) return {};
+    if (demo) {
+      const rows = readDemo(kind === "post" ? DEMO_POSTS : DEMO_COMMENTS);
+      return Object.fromEntries(rows.filter((r) => ids.includes(r.id)).map((r) => [r.id, r.email || "no email (demo)"]));
+    }
+    const { data, error } = await access("author_emails", { p_kind: kind, p_ids: ids });
+    if (error) return {};
+    return Object.fromEntries((data || []).map((r) => [r.id, r.email]));
+  },
+
+  // Moderators only: block the account behind a post or comment. Hides everything it posted.
+  async block(kind, id, reason) {
+    if (demo) {
+      const item = readDemo(kind === "post" ? DEMO_POSTS : DEMO_COMMENTS).find((r) => r.id === id);
+      if (!item) throw { message: "That item is gone. Someone may have already handled it." };
+      if (item.user_id === me.id) throw { message: "You can't block yourself." };
+      const hid = {};
+      for (const table of ["posts", "comments"]) {
+        const all = readDemo(demoKey(table));
+        hid[table] = all.filter((r) => r.user_id === item.user_id && r.status === "visible").map((r) => r.id);
+        all.forEach((r) => { if (hid[table].includes(r.id)) { r.status = "hidden"; r.auto = false; } });
+        writeDemo(demoKey(table), all);
+      }
+      const list = readDemo(DEMO_BLOCKED).filter((b) => b.user_id !== item.user_id);
+      list.unshift({ user_id: item.user_id, email: item.email || "no email (demo)", blocked_at: new Date().toISOString(),
+        reason, blocked_by_email: me.email, hidden_posts: hid.posts, hidden_comments: hid.comments });
+      writeDemo(DEMO_BLOCKED, list);
+      return;
+    }
+    await rpc("block_author", { p_kind: kind, p_id: id, p_reason: reason });
+  },
+
+  async unblock(userId) {
+    if (demo) {
+      const list = readDemo(DEMO_BLOCKED);
+      const b = list.find((x) => x.user_id === userId);
+      writeDemo(DEMO_BLOCKED, list.filter((x) => x !== b));
+      if (!b) return;
+      for (const [table, ids] of [["posts", b.hidden_posts], ["comments", b.hidden_comments]]) {
+        const all = readDemo(demoKey(table));
+        all.forEach((r) => { if (ids.includes(r.id) && r.status === "hidden") r.status = "visible"; });
+        writeDemo(demoKey(table), all);
+      }
+      return;
+    }
+    await rpc("unblock_user", { p_user: userId });
+  },
+
+  async listBlocked() {
+    if (demo) {
+      return readDemo(DEMO_BLOCKED).map((b) => ({ ...b, hidden_count: b.hidden_posts.length + b.hidden_comments.length }));
+    }
+    return (await rpc("list_blocked")) || [];
+  },
+
+  // Moderators only: reported comments (to show them in the Reported list with their photo).
+  async commentsById(ids) {
+    if (!ids.length) return [];
+    if (demo) return readDemo(DEMO_COMMENTS).filter((c) => ids.includes(c.id));
+    const { data, error } = await sb.from("comments").select("id,post_id,user_id,author_name,body,status,created_at").in("id", ids);
+    if (error) throw error;
+    return data;
   },
 
   async listComments(postId) {
@@ -107,7 +223,7 @@ const store = {
     if (demo) {
       const all = readDemo(DEMO_COMMENTS);
       all.push({ id: "democ-" + Date.now(), post_id: postId, created_at: new Date().toISOString(), user_id: me.id,
-        author_name, body, status: "visible", author_is_expert: me.isExpert });
+        email: me.email, author_name, body, status: "visible", author_is_expert: me.isExpert });
       writeDemo(DEMO_COMMENTS, all);
       return;
     }
@@ -120,11 +236,26 @@ const store = {
       const key = table === "posts" ? DEMO_POSTS : DEMO_COMMENTS;
       const all = readDemo(key);
       const row = all.find((r) => r.id === id);
-      if (row) row.status = "hidden";
+      if (row) { row.status = "hidden"; row.auto = false; }
       writeDemo(key, all);
+      demoClearFlags(id); // connected, moderation.sql's trigger clears the reports
       return;
     }
     const { error } = await sb.from(table).update({ status: "hidden", hidden_by: me.id }).eq("id", id);
+    if (error) throw error;
+  },
+
+  // An item hidden automatically by reports: a moderator agrees it should stay hidden.
+  async keepHidden(table, id) {
+    if (demo) {
+      const all = readDemo(demoKey(table));
+      const row = all.find((r) => r.id === id);
+      if (row) row.auto = false;
+      writeDemo(demoKey(table), all);
+      demoClearFlags(id);
+      return;
+    }
+    const { error } = await sb.from(table).update({ hidden_by: me.id }).eq("id", id);
     if (error) throw error;
   },
 
@@ -140,25 +271,29 @@ const store = {
   },
 
   // Moderators only: posts and comments that were hidden, so they can be put back.
+  // auto: hidden automatically by 3 reports (no moderator has decided yet).
   async listHidden() {
     if (demo) {
       const posts = readDemo(DEMO_POSTS).filter((p) => p.status === "hidden")
-        .map((p) => ({ table: "posts", id: p.id, who: p.author_name, text: p.caption || "(no caption)", at: p.created_at, imageUrl: p.image_url }));
+        .map((p) => ({ table: "posts", id: p.id, userId: p.user_id, who: p.author_name, text: p.caption || "(no caption)", at: p.created_at,
+          imageUrl: p.image_url, auto: !!p.auto, waiting: p.approved === false }));
       const comments = readDemo(DEMO_COMMENTS).filter((c) => c.status === "hidden")
-        .map((c) => ({ table: "comments", id: c.id, who: c.author_name, text: c.body, at: c.created_at, postId: c.post_id }));
+        .map((c) => ({ table: "comments", id: c.id, userId: c.user_id, who: c.author_name, text: c.body, at: c.created_at, postId: c.post_id, auto: !!c.auto }));
       return [...posts, ...comments];
     }
     const [p, c] = await Promise.all([
-      sb.from("posts").select("id,author_name,caption,created_at,image_path").eq("status", "hidden").order("created_at", { ascending: false }).limit(50),
-      sb.from("comments").select("id,post_id,author_name,body,created_at").eq("status", "hidden").order("created_at", { ascending: false }).limit(50),
+      sb.from("posts").select("id,user_id,author_name,caption,created_at,image_path,hidden_by" + (modReady ? ",approved" : ""))
+        .eq("status", "hidden").order("created_at", { ascending: false }).limit(50),
+      sb.from("comments").select("id,post_id,user_id,author_name,body,created_at,hidden_by").eq("status", "hidden").order("created_at", { ascending: false }).limit(50),
     ]);
     if (p.error) throw p.error;
     if (c.error) throw c.error;
     const urls = await photoUrls(BUCKET, p.data.map((x) => x.image_path).filter((x) => SAFE_PATH.test(x)));
     return [
-      ...p.data.map((x) => ({ table: "posts", id: x.id, who: x.author_name, text: x.caption || "(no caption)", at: x.created_at,
-        imageUrl: urls[x.image_path] || "" })),
-      ...c.data.map((x) => ({ table: "comments", id: x.id, who: x.author_name, text: x.body, at: x.created_at, postId: x.post_id })),
+      ...p.data.map((x) => ({ table: "posts", id: x.id, userId: x.user_id, who: x.author_name, text: x.caption || "(no caption)", at: x.created_at,
+        imageUrl: urls[x.image_path] || "", auto: modReady && !x.hidden_by, waiting: x.approved === false })),
+      ...c.data.map((x) => ({ table: "comments", id: x.id, userId: x.user_id, who: x.author_name, text: x.body, at: x.created_at, postId: x.post_id,
+        auto: modReady && !x.hidden_by })),
     ];
   },
 
@@ -167,8 +302,9 @@ const store = {
       const key = table === "posts" ? DEMO_POSTS : DEMO_COMMENTS;
       const all = readDemo(key);
       const row = all.find((r) => r.id === id);
-      if (row) row.status = "visible";
+      if (row) { row.status = "visible"; row.auto = false; }
       writeDemo(key, all);
+      demoClearFlags(id);
       return;
     }
     const { error } = await sb.from(table).update({ status: "visible", hidden_by: null }).eq("id", id);
@@ -189,6 +325,13 @@ const store = {
       if (all.some((f) => f.user_id === me.id && f.kind === kind && f.item_id === itemId)) throw { code: "23505" };
       all.push({ user_id: me.id, kind, item_id: itemId, reason });
       writeDemo("phragFlags", all);
+      // 3 reports from different people hide the item at once (as moderation.sql does).
+      if (new Set(all.filter((f) => f.kind === kind && f.item_id === itemId).map((f) => f.user_id)).size >= 3) {
+        const rows = readDemo(demoKey(kind === "post" ? "posts" : "comments"));
+        const row = rows.find((r) => r.id === itemId && r.status === "visible");
+        if (row) { row.status = "hidden"; row.auto = true; }
+        writeDemo(demoKey(kind === "post" ? "posts" : "comments"), rows);
+      }
       return;
     }
     const { error } = await sb.from("flags").insert({ user_id: me.id, kind, item_id: itemId, reason });
@@ -218,45 +361,52 @@ function flagNote(id) {
     await store.clearFlags(id);
     delete flags[id];
     note.remove();
+    if (modReady) await renderHidden(); // the Reported list and the menu's number follow
   }));
   return [note];
 }
 
 async function loadFlags() {
   flags = {};
-  if (!me || !flagsReady || !(me.isExpert || me.isEditor)) return;
+  flagKinds = {};
+  if (!me || !flagsReady || !isMod()) return;
   try {
-    for (const f of await store.listFlags()) (flags[f.item_id] = flags[f.item_id] || []).push(f.reason);
+    for (const f of await store.listFlags()) {
+      (flags[f.item_id] = flags[f.item_id] || []).push(f.reason);
+      flagKinds[f.item_id] = f.kind;
+    }
   } catch (e) { console.error(e); }
 }
 
-// "Report": a small form right under the item (not a browser pop-up), with the answer shown in it.
-function reportItem(kind, id, after) {
-  const open = after.parentNode.querySelector(".report-form");
+// A small form right under an item (not a browser pop-up), with the answer shown in it.
+// Used by "Report" (everyone) and "Block account" (moderators).
+function inlineForm(after, o) {
+  const open = after.parentNode.querySelector(`.report-form[data-for="${o.name}"]`);
   if (open) { open.querySelector("textarea").focus(); return Promise.resolve(); }
-  const reason = h("textarea", { rows: 2, maxLength: 300, // blank is checked below, with a clearer message
-    placeholder: "For example: shows a person's face, isn't Phragmites, rude or spam" });
-  reason.setAttribute("aria-label", "Why are you reporting this?");
-  const send = h("button", { type: "submit", className: "button small-btn" }, "Send report");
+  const reason = h("textarea", { rows: 2, maxLength: 300, placeholder: o.placeholder }); // blank is checked below, with a clearer message
+  reason.setAttribute("aria-label", o.question);
+  const send = h("button", { type: "submit", className: "button small-btn" + (o.danger ? " danger" : "") }, o.sendLabel);
   const cancel = h("button", { type: "button", className: "link-btn" }, "Cancel");
   const msg = h("p", { className: "small", role: "status" });
   const form = h("form", { className: "report-form" },
-    h("p", { className: "small" }, h("strong", {}, "Why are you reporting this?"), " A moderator will read it."),
+    h("p", { className: "small" }, h("strong", {}, o.question), " " + o.note),
     reason, h("div", { className: "report-actions" }, send, cancel), msg);
-  const close = () => { form.remove(); [...after.querySelectorAll("button")].find((b) => b.textContent === "Report")?.focus(); };
+  form.dataset.for = o.name;
+  const close = () => { form.remove(); [...after.querySelectorAll("button")].find((b) => b.textContent === o.opener)?.focus(); };
   cancel.addEventListener("click", close);
   form.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } });
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (!reason.value.trim()) { msg.textContent = "Please say why, in a few words."; reason.focus(); return; }
+    if (o.required && !reason.value.trim()) { msg.textContent = "Please say why, in a few words."; reason.focus(); return; }
     send.disabled = true;
     try {
-      await store.report(kind, id, reason.value.trim().slice(0, 300));
-      form.replaceChildren(h("p", { className: "small", role: "status" }, "Thank you. A moderator will take a look."));
+      await o.send(reason.value.trim().slice(0, 300));
+      form.replaceChildren(h("p", { className: "small", role: "status" }, o.done));
       setTimeout(() => form.remove(), 6000);
+      if (o.after) await o.after();
     } catch (err) {
       console.error(err);
-      msg.textContent = err && err.code === "23505" ? "You've already reported this." : friendly(err, "Couldn't send your report. Please try again.");
+      msg.textContent = o.error(err);
       send.disabled = false;
     }
   });
@@ -265,8 +415,43 @@ function reportItem(kind, id, after) {
   return Promise.resolve();
 }
 
+function reportItem(kind, id, after) {
+  return inlineForm(after, {
+    name: "report", opener: "Report", question: "Why are you reporting this?", note: "A moderator will read it.",
+    placeholder: "For example: shows a person's face, isn't Phragmites, rude or spam",
+    sendLabel: "Send report", required: true, done: "Thank you. A moderator will take a look.",
+    send: (why) => store.report(kind, id, why),
+    error: (err) => err && err.code === "23505" ? "You've already reported this." : friendly(err, "Couldn't send your report. Please try again."),
+  });
+}
+
+// Moderators: block the account behind a post or comment. Everything it posted is hidden and it
+// can't post, comment or report any more, until someone unblocks it under "Blocked accounts".
+function blockItem(kind, id, after) {
+  return inlineForm(after, {
+    name: "block", opener: "Block account", danger: true, question: "Block this account?",
+    note: "Everything it posted is hidden and it can't post, comment or report. You can undo this under Blocked accounts.",
+    placeholder: "Reason (optional, only moderators see it)", sendLabel: "Block account",
+    done: "Account blocked.",
+    send: (why) => store.block(kind, id, why),
+    after: async () => {
+      await reload();
+      $("mod-msg").textContent = "Account blocked. Everything it posted is hidden. To undo, use Unblock under Blocked accounts.";
+    },
+    error: (err) => (err && err.message) || "Couldn't block this account. Please try again.",
+  });
+}
+
+// Moderators: the sign-in email of whoever posted, next to their name. Never shown to anyone else.
+function emailTag(id) {
+  if (!emails[id]) return null;
+  const tag = h("span", { className: "author-email", title: "Sign-in email (only experts and editors see this)" }, emails[id]);
+  tag.setAttribute("translate", "no");
+  return tag;
+}
+
 // Server rate-limit messages start with "You've"; show those, keep other errors generic.
-const friendly = (err, fallback) => (err && /^You've/.test(err.message || "") ? err.message : fallback);
+const friendly = (err, fallback) => (err && /^(You've|Your account)/.test(err.message || "") ? err.message : fallback);
 
 // ---------- Feed ----------
 function km(a, b) {
@@ -345,7 +530,7 @@ function appendMore(feed) {
 
 function renderPost(p) {
   const card = h("article", { className: "post", id: "post-" + p.id });
-  const head = h("div", { className: "post-head" }, h("span", { className: "who" }, p.author_name));
+  const head = h("div", { className: "post-head" }, h("span", { className: "who" }, p.author_name), emailTag(p.id));
   if (p.author_is_expert) head.append(badge());
   head.append(h("span", { className: "tag" }, ID_LABELS[p.id_guess] || ""));
   card.append(head);
@@ -376,6 +561,7 @@ function renderPost(p) {
     await store.remove("posts", p.id, p.image_path); await reload();
   }));
   if (me && flagsReady && !p.is_mine) actions.append(actionBtn("Report", "", () => reportItem("post", p.id, actions)));
+  if (isMod() && modReady && !p.is_mine && !p.author_is_expert) actions.append(actionBtn("Block account", "", () => blockItem("post", p.id, actions)));
   body.append(actions);
   card.append(body, panel);
   return card;
@@ -392,6 +578,7 @@ async function renderComments(p, panel, toggle) {
   let comments;
   try { comments = await store.listComments(p.id); }
   catch (e) { console.error(e); panel.textContent = "Couldn't load comments."; return; }
+  Object.assign(emails, await store.emailsFor("comment", comments.map((c) => c.id)));
   panel.textContent = "";
   toggle.textContent = `Comments (${comments.length})`;
   if (!comments.length) panel.append(h("p", { className: "small" }, "No comments yet."));
@@ -399,6 +586,7 @@ async function renderComments(p, panel, toggle) {
   for (const c of comments) {
     const row = h("div", { className: "comment" + (c.author_is_expert ? " by-expert" : "") });
     const who = h("p", {}, h("strong", {}, c.author_name), " ");
+    if (emails[c.id]) who.append(emailTag(c.id), " ");
     if (c.author_is_expert) who.append(badge(), " ");
     who.append(h("span", { className: "meta" }, when(c.created_at)));
     row.append(who, h("p", {}, c.body), ...flagNote(c.id));
@@ -412,6 +600,7 @@ async function renderComments(p, panel, toggle) {
       await store.remove("comments", c.id); await renderComments(p, panel, toggle);
     }));
     if (me && flagsReady && !c.is_mine) acts.append(actionBtn("Report", "", () => reportItem("comment", c.id, acts)));
+    if (isMod() && modReady && !c.is_mine && !c.author_is_expert) acts.append(actionBtn("Block account", "", () => blockItem("comment", c.id, acts)));
     if (acts.children.length) row.append(acts);
     panel.append(row);
   }
@@ -455,48 +644,191 @@ async function reload() {
   try {
     posts = await store.listPosts(postLimit);
     await loadFlags();
+    emails = await store.emailsFor("post", posts.map((p) => p.id));
   } catch (e) {
     console.error(e);
     $("feed-status").textContent = "Couldn't load photos.";
     loadFailed = true;
     posts = [];
   }
+  try { pending = await store.listPending(); } catch (e) { console.error(e); pending = []; }
   renderFeed();
   hashHandled = true;
+  renderMyPending();
   await renderHidden();
 }
 
-// Experts and editors can see what was hidden and put it back (no database editing needed).
+// A small row for the moderator lists: photo (if any), what it is, who wrote it (and their email),
+// the text, then buttons.
+function modRow(o) {
+  const row = h("div", { className: "hidden-item" });
+  if (o.imageUrl) row.append(h("img", { src: o.imageUrl, alt: o.alt || "Photo", loading: "lazy" }));
+  const head = h("p", {}, h("strong", {}, o.label), ` by ${o.who} `);
+  if (o.email) { const e = h("span", { className: "author-email" }, o.email); e.setAttribute("translate", "no"); head.append(e, " "); }
+  head.append(`· ${when(o.at)}`);
+  const info = h("div", {}, head, h("p", { className: "small" }, o.text));
+  for (const extra of o.extras || []) info.append(extra);
+  const btns = h("div", { className: "mod-actions" }, ...o.buttons);
+  info.append(btns);
+  row.append(info);
+  return row;
+}
+
+// The poster's own photos that wait for a moderator (shown to new members, not moderators).
+function renderMyPending(note) {
+  const box = $("my-pending");
+  const mine = isMod() ? [] : pending.filter((p) => p.is_mine);
+  box.hidden = !mine.length;
+  if (note) $("my-pending-msg").textContent = note;
+  const list = $("my-pending-list");
+  list.textContent = "";
+  for (const p of mine) {
+    list.append(modRow({ label: "Your photo", who: p.author_name, at: p.created_at, text: p.caption || "(no caption)",
+      imageUrl: p.imageUrl, alt: "Your photo waiting for approval",
+      buttons: [actionBtn("Delete", "danger", async () => {
+        if (!confirm("Delete your photo?")) return;
+        await store.remove("posts", p.id, p.image_path); await reload();
+      })] }));
+  }
+}
+
+// Experts and editors: everything that needs a look, in one place (community.html#moderation).
+// "Hidden items" works with community.sql alone; the other lists need moderation.sql.
+let modScrolled = false;
 async function renderHidden() {
-  const panel = $("hidden-panel");
-  const isMod = !!(me && (me.isExpert || me.isEditor));
-  panel.hidden = !isMod;
-  if (!isMod) return;
+  const isModNow = isMod();
+  $("moderation").hidden = !isModNow;
+  $("hidden-panel").hidden = !isModNow;
+  for (const id of ["pending-panel", "reported-panel", "blocked-panel"]) $(id).hidden = !isModNow || !modReady;
+  if (!isModNow) return;
   const list = $("hidden-list");
   list.textContent = "Loading…";
-  let items;
-  try { items = await store.listHidden(); }
-  catch (e) { console.error(e); list.textContent = "Couldn't load hidden items."; return; }
+  let items, blocked = [];
+  try {
+    [items, blocked] = await Promise.all([store.listHidden(), modReady ? store.listBlocked() : []]);
+  } catch (e) { console.error(e); list.textContent = "Couldn't load hidden items."; return; }
+  const blockedIds = new Set(blocked.map((b) => b.user_id));
+  const hiddenEmails = {
+    ...(await store.emailsFor("post", items.filter((x) => x.table === "posts").map((x) => x.id))),
+    ...(await store.emailsFor("comment", items.filter((x) => x.table === "comments").map((x) => x.id))),
+  };
+  const blockBtn = (kind, id, userId, host) => (modReady && !blockedIds.has(userId) && userId !== me.id
+    ? actionBtn("Block account", "", () => blockItem(kind, id, host())) : null);
+  const say = (text) => { $("mod-msg").textContent = text; };
+
+  // Waiting for approval
+  if (modReady) {
+    const pl = $("pending-list");
+    pl.textContent = "";
+    $("pending-count").textContent = pending.length;
+    if (pending.length) $("pending-panel").open = true;
+    if (!pending.length) pl.append(h("p", { className: "small" }, "No photos are waiting."));
+    const pendEmails = await store.emailsFor("post", pending.map((p) => p.id));
+    for (const p of pending) {
+      let row;
+      const where = h("a", { href: `map.html?lat=${p.lat}&lng=${p.lng}&zoom=${p.precise ? 16 : 13}` }, "View on map");
+      row = modRow({ label: "Photo", who: p.author_name, email: pendEmails[p.id], at: p.created_at,
+        text: `${ID_LABELS[p.id_guess] || ""} · seen ${day(p.taken_on)} · ${p.caption || "(no caption)"}`,
+        imageUrl: p.imageUrl, alt: p.caption ? "Waiting photo: " + p.caption : "Photo waiting for approval",
+        extras: [h("p", { className: "small" }, where)],
+        buttons: [
+          actionBtn("Approve", "", async () => { await store.approve(p.id); await reload(); say("Photo approved: it's on the public feed now."); }),
+          actionBtn("Hide", "", async () => { await store.hide("posts", p.id); await reload(); say("Photo hidden. It's in Hidden items if you change your mind."); }),
+          blockBtn("post", p.id, p.user_id, () => row.querySelector(".mod-actions")),
+        ].filter(Boolean) });
+      pl.append(row);
+    }
+
+    // Reported, still public
+    const rl = $("reported-list");
+    rl.textContent = "";
+    const reportedPosts = posts.filter((p) => flags[p.id]);
+    let reportedComments = [];
+    try {
+      reportedComments = (await store.commentsById(Object.keys(flags).filter((id) => flagKinds[id] === "comment")))
+        .filter((c) => c.status === "visible");
+    } catch (e) { console.error(e); }
+    const repEmails = { ...emails, ...(await store.emailsFor("comment", reportedComments.map((c) => c.id))) };
+    $("reported-count").textContent = reportedPosts.length + reportedComments.length;
+    if (reportedPosts.length + reportedComments.length) $("reported-panel").open = true;
+    else rl.append(h("p", { className: "small" }, "Nothing reported right now."));
+    const reasons = (id) => h("p", { className: "flagged" }, `⚑ Reported ${flags[id].length}×: ${flags[id].join(" · ")}`);
+    for (const p of reportedPosts) {
+      let row;
+      row = modRow({ label: "Photo", who: p.author_name, email: repEmails[p.id], at: p.created_at, text: p.caption || "(no caption)",
+        imageUrl: p.imageUrl, alt: "Reported photo", extras: [reasons(p.id), h("p", { className: "small" }, h("a", { href: "#post-" + p.id }, "Show it in the feed"))],
+        buttons: [
+          actionBtn("Hide", "", async () => { await store.hide("posts", p.id); await reload(); say("Photo hidden."); }),
+          actionBtn("Dismiss reports", "", async () => { await store.clearFlags(p.id); await reload(); say("Reports dismissed. The photo stays up."); }),
+          p.author_is_expert || p.is_mine ? null : blockBtn("post", p.id, null, () => row.querySelector(".mod-actions")),
+        ].filter(Boolean) });
+      rl.append(row);
+    }
+    for (const c of reportedComments) {
+      let row;
+      row = modRow({ label: "Comment", who: c.author_name, email: repEmails[c.id], at: c.created_at, text: c.body,
+        extras: [reasons(c.id), h("p", { className: "small" }, h("a", { href: "#post-" + c.post_id }, "Show its photo in the feed"))],
+        buttons: [
+          actionBtn("Hide", "", async () => { await store.hide("comments", c.id); await reload(); say("Comment hidden."); }),
+          actionBtn("Dismiss reports", "", async () => { await store.clearFlags(c.id); await reload(); say("Reports dismissed. The comment stays up."); }),
+          blockBtn("comment", c.id, c.user_id, () => row.querySelector(".mod-actions")),
+        ].filter(Boolean) });
+      rl.append(row);
+    }
+
+    // Blocked accounts
+    const bl = $("blocked-list");
+    bl.textContent = "";
+    $("blocked-count").textContent = blocked.length;
+    if (!blocked.length) bl.append(h("p", { className: "small" }, "No accounts are blocked."));
+    for (const b of blocked) {
+      const row = h("div", { className: "hidden-item" });
+      const email = h("strong", {}, b.email || "(account deleted)");
+      email.setAttribute("translate", "no");
+      row.append(h("div", {},
+        h("p", {}, email, ` · blocked ${when(b.blocked_at)}${b.blocked_by_email ? " by " + b.blocked_by_email : ""}`),
+        h("p", { className: "small" }, (b.reason ? "Reason: " + b.reason + ". " : "") +
+          `${b.hidden_count} post${b.hidden_count === 1 ? "" : "s"} and comments hidden by the block.`),
+        h("div", { className: "mod-actions" }, actionBtn("Unblock", "", async () => {
+          if (!confirm(`Unblock ${b.email || "this account"}? Their hidden posts and comments come back.`)) return;
+          await store.unblock(b.user_id); await reload(); say("Account unblocked. Its posts are back.");
+        }))));
+      bl.append(row);
+    }
+  }
+
+  // Hidden items
   $("hidden-count").textContent = items.length;
   list.textContent = "";
   $("hidden-msg").textContent = "";
-  if (!items.length) { list.append(h("p", { className: "small" }, "Nothing is hidden.")); return; }
+  if (!items.length) list.append(h("p", { className: "small" }, "Nothing is hidden."));
   for (const it of items) {
-    const row = h("div", { className: "hidden-item" });
-    if (it.imageUrl) row.append(h("img", { src: it.imageUrl, alt: "Hidden photo", loading: "lazy" }));
-    row.append(h("div", {},
-      h("p", {}, h("strong", {}, it.table === "posts" ? "Photo" : "Comment"), ` by ${it.who} · ${when(it.at)}`),
-      h("p", { className: "small" }, it.text)));
-    row.append(actionBtn("Restore", "", async () => {
-      await store.restore(it.table, it.id);
-      const photoHidden = it.table === "comments" && items.some((x) => x.table === "posts" && x.id === it.postId);
-      await reload();
-      $("hidden-msg").textContent = photoHidden
-        ? "Comment restored. Its photo is still hidden, so nobody will see the comment until you restore the photo too."
-        : it.table === "posts" ? "Photo restored to the public feed." : "Comment restored.";
-    }));
+    const kind = it.table === "posts" ? "post" : "comment";
+    const extras = [];
+    if (it.auto) extras.push(h("p", { className: "flagged" }, `Hidden automatically after ${flags[it.id] ? flags[it.id].length : 3} reports` +
+      (flags[it.id] ? `: ${flags[it.id].join(" · ")}` : "") + ". Restore it or keep it hidden."));
+    if (it.waiting) extras.push(h("p", { className: "small" }, "Was waiting for approval: restoring puts it back in that list."));
+    if (blockedIds.has(it.userId)) extras.push(h("p", { className: "small" }, "This account is blocked."));
+    let row;
+    row = modRow({ label: it.table === "posts" ? "Photo" : "Comment", who: it.who, email: hiddenEmails[it.id], at: it.at, text: it.text,
+      imageUrl: it.imageUrl, alt: "Hidden photo", extras,
+      buttons: [
+        actionBtn("Restore", "", async () => {
+          await store.restore(it.table, it.id);
+          const photoHidden = it.table === "comments" && items.some((x) => x.table === "posts" && x.id === it.postId);
+          await reload();
+          $("hidden-msg").textContent = photoHidden
+            ? "Comment restored. Its photo is still hidden, so nobody will see the comment until you restore the photo too."
+            : it.waiting ? "Photo restored to the waiting-for-approval list."
+            : it.table === "posts" ? "Photo restored to the public feed." : "Comment restored.";
+        }),
+        it.auto ? actionBtn("Keep hidden", "", async () => { await store.keepHidden(it.table, it.id); await reload(); $("hidden-msg").textContent = "Kept hidden."; }) : null,
+        blockBtn(kind, it.id, it.userId, () => row.querySelector(".mod-actions")),
+      ].filter(Boolean) });
     list.append(row);
   }
+  if (location.hash === "#moderation" && !modScrolled) { modScrolled = true; $("moderation").scrollIntoView(); }
+  labelAccount(document.querySelector(".nav-account"), me); // the menu's number follows what's left
 }
 
 // Chips show the current choice by colour, and tell screen readers with aria-pressed.
@@ -708,12 +1040,16 @@ form.addEventListener("submit", async (e) => {
     const name = form.author_name.value.trim();
     localStorage.setItem("phragName", name);
     const blob = await shrink(file);
-    await store.createPost({
+    const made = await store.createPost({
       author_name: name, lat, lng, precise: form.precise.checked, taken_on: form.taken_on.value,
       id_guess: form.id_guess.value, caption: form.caption.value.trim() || null,
-    }, blob);
+    }, blob) || {};
     closeComposer();
     await reload();
+    if (pending.some((p) => p.is_mine && (p.id === made.id || p.image_path === made.image_path))) {
+      renderMyPending("Thanks! Your photo was sent to a moderator. It will appear for everyone once it's approved, usually within a day or two. Members' photos go up straight away after 3 are approved.");
+      $("my-pending").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   } catch (err) {
     console.error(err);
     msg.textContent = friendly(err, "Couldn't post your photo. Please try again.");
@@ -727,6 +1063,10 @@ form.addEventListener("submit", async (e) => {
   $("demo-note").hidden = !demo;
   try { me = await getMember(); } catch (e) { console.error(e); }
   if (me) { try { flagsReady = await store.flagsAvailable(); } catch (e) { console.error(e); } }
+  if (me) { // is supabase/moderation.sql set up? (count_moderation answers 0 for non-moderators)
+    const { missing, error } = await access("count_moderation");
+    modReady = !missing && !error;
+  }
   $("share-btn").hidden = !me;
   $("signin-link").hidden = !!me;
   await reload();

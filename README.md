@@ -20,6 +20,7 @@ Website and Utah tracking map for our FIRST LEGO League innovation project on in
 - `area-tool.js` – "Measure an area" on the map: outline an area to see its acres, the records inside and rough costs (load after `map.js`)
 - `map-export.js` – builds the KML and Shapefile downloads on the map (load before `map.js`)
 - `supabase/site-history.sql` – re-visit checks and the treatment log on map dots, and acres on reports (run it after `members.sql`)
+- `supabase/moderation.sql` – Neighborhood moderation: new members' photos wait for approval, 3 reports hide an item, blocking accounts, and posters' emails for experts and editors (run it after `community.sql`)
 - `supabase/access-requests.sql` – lets people ask for access and editors approve them and manage members from the website (run it after `members.sql`)
 - `community.html`, `community.js`, `community.css` – Neighborhood photo feed with comments and expert tags
 - `supabase/community.sql` – tables, privacy rules and photo storage for the Neighborhood feed
@@ -58,7 +59,7 @@ In PowerShell, any static server works; VS Code's "Live Server" extension is the
 GitHub Pages only serves static files, so community reports are stored in Supabase (free tier).
 
 1. Make a project at supabase.com.
-2. **SQL Editor**: paste and run `supabase/schema.sql`, then run `supabase/cms.sql` as a second query, then `supabase/members.sql` as a third, then `supabase/community.sql` as a fourth, then `supabase/herds.sql` as a fifth (cow herds on the map), then `supabase/report-extras.sql` as a sixth (photos and emails on reports), then `supabase/access-requests.sql` as a seventh (access requests and the Members section), then `supabase/site-history.sql` as an eighth (checks, treatments and acres on the map). After updating the site, re-run `schema.sql` (report spam limit), then `members.sql`, then `community.sql` (private photo storage) once; they are safe to re-run.
+2. **SQL Editor**: paste and run `supabase/schema.sql`, then run `supabase/cms.sql` as a second query, then `supabase/members.sql` as a third, then `supabase/community.sql` as a fourth, then `supabase/herds.sql` as a fifth (cow herds on the map), then `supabase/report-extras.sql` as a sixth (photos and emails on reports), then `supabase/access-requests.sql` as a seventh (access requests and the Members section), then `supabase/site-history.sql` as an eighth (checks, treatments and acres on the map), then `supabase/moderation.sql` as a ninth (Neighborhood approval, auto-hide, blocking and emails). After updating the site, re-run `schema.sql` (report spam limit), then `members.sql`, then `community.sql` (private photo storage) once; they are safe to re-run.
 
    **Whenever you re-run `schema.sql` or `cms.sql`, run `members.sql` again afterwards.** Those two scripts reset some permission rules to the old user-ID tables, so people who are experts or editors only through the email list lose the ability to review reports or save edits until `members.sql` restores them.
 3. **Project Settings > API**: copy the Project URL and the `anon` public key into `config.js`.
@@ -125,14 +126,26 @@ Until step 3 is done the map runs in **demo mode** (reports stay in your own bro
 - **Location:** read from the photo's GPS data when it has one (phone photos usually do; only JPEG photos are read, so a PNG says it has no location), then adjustable on a small map. Locations must be inside Utah: the pages check Utah's real outline (`window.phragUtah` in `geocode.js`), which leaves out Wyoming's corner and the edge of Arizona. The database still checks only a box around Utah.
 - **Privacy:** the saved copy of each photo is re-drawn without hidden data. Locations are shown rounded to about 1 km to everyone, experts and moderators included, unless the poster ticks "show my exact location". The exact spot is still stored in the database. Only the poster chooses to make it public.
 - **Expert tag:** a green **✓ Expert** tag appears on posts and comments from anyone on the `expert` list in `member_emails`. It's looked up live, so removing someone from the list removes their tag. A commenter's typed name can say anything, so trust the tag, not the name.
-- **Moderation:** experts and editors see a **Hide** button on other people's posts and comments (hidden items disappear from the public feed but stay in the database; moderators bring them back with **Restore** in the Hidden items panel, see "Hidden items" below). Authors can delete their own.
+- **Moderation:** experts and editors see a **Hide** button on other people's posts and comments (hidden items disappear from the public feed but stay in the database; moderators bring them back with **Restore** in the Hidden items panel, see "Hidden items" below). Authors can delete their own. See "Keeping out spam and bad photos" below for approval, auto-hide and blocking.
 - **Limits:** 10 posts and 30 comments per person per hour. Photos are shrunk before upload and capped at 5 MB. The feed loads 100 photos at a time; **Show more photos** at the bottom loads older ones.
 - **Hidden photos are really hidden:** the photo storage is private. The site asks for a temporary link (valid an hour) for each visible photo, so a hidden photo's old address stops working. Re-run `supabase/community.sql` to switch the storage to private. Until then the site falls back to the old public addresses and keeps working.
 - **On the map:** neighbor photos also appear as purple pins on the map page.
 
 ## Reporting problem photos and comments
 
-Signed-in visitors see a **Report** button on other people's photos and comments and give a short reason (once per item) in a small form that opens under the item. Moderators (experts and editors) see a red "⚑ Reported" line with the reasons under the item, and can press **Hide** or **Dismiss reports** (clears the line once it has been dealt with). The button appears only after the database script in `supabase/community.sql` has been run (it includes the `flags` table), so re-run that file once after updating.
+Signed-in visitors see a **Report** button on other people's photos and comments and give a short reason (once per item) in a small form that opens under the item. Moderators (experts and editors) see a red "⚑ Reported" line with the reasons under the item, and can press **Hide** or **Dismiss reports** (clears the line once it has been dealt with). With `supabase/moderation.sql` run, 3 reports from different people hide the item automatically (see "Keeping out spam and bad photos"). The button appears only after the database script in `supabase/community.sql` has been run (it includes the `flags` table), so re-run that file once after updating.
+
+## Keeping out spam and bad photos
+
+These need `supabase/moderation.sql` (run once, after `community.sql`). Until it's run, the Neighborhood page works as before: no approval step, no Block buttons and no emails, and the Hidden items panel still works. "Moderators" means experts and editors.
+
+- **New members' photos wait for approval.** A photo from someone with fewer than 3 approved photos is saved but not public. The poster sees it under **Your photos waiting for approval** (and can delete it). Moderators see it under **Waiting for approval** in the **Moderation** panel on the Neighborhood page, with **Approve**, **Hide** and **Block account**. After 3 approved photos a member's photos go up straight away. Experts' and editors' photos never wait. Comments don't wait. The database decides this (`prepare_post()` trigger), so the browser can't skip it.
+- **3 reports hide an item.** When 3 different signed-in people report the same photo or comment, it is hidden at once and shows in **Hidden items** as "Hidden automatically after 3 reports" with the reasons. A moderator then chooses **Restore** or **Keep hidden**. Any moderator decision (hide, keep hidden, restore) clears the reports, so old reports can't hide a restored item again. Items with fewer reports are listed under **Reported**, with **Hide**, **Dismiss reports** and **Block account**.
+- **A number for moderators.** The menu's **My account** button shows how many things wait for a moderator (photos to approve, reported items and items hidden automatically), added to the access-request number for editors. It links to the Moderation panel (`community.html#moderation`), or to the Members section when access requests are waiting. My account also says how many Neighborhood items need a look.
+- **Blocking.** **Block account** (on a post, comment, or any item in the Moderation panel) asks for an optional reason, then hides everything that account posted and stops it posting, commenting or reporting. Experts and editors can't be blocked (remove their role first), and you can't block yourself. **Blocked accounts** lists each one with its email, the reason and who blocked it; **Unblock** lets it post again and puts back what the block hid (things hidden for another reason stay hidden). Sign-in itself isn't stopped; the account just can't add anything.
+- **Emails for moderators only.** Experts and editors see the sign-in email next to the name on every photo and comment, and in the moderation lists. Nobody else does: the email comes from the `author_emails()` function, which returns nothing to anyone else, and the public views never include it. The privacy page says so.
+- **Demo mode:** works in the browser too (`phragBlocked` holds blocks). To see what a new member sees, set `localStorage.phragDemoRole = "member"` and reload; remove it to be a moderator again.
+- **Not done yet:** a CAPTCHA on sign-up (Cloudflare Turnstile, free) for bots that make many accounts.
 
 ## Cow herds (digital herding)
 
@@ -157,7 +170,7 @@ The map shows where our herds are and how they relate to Phragmites.
 
 ## Hidden items
 
-On the Neighborhood page, experts and editors see a **Hidden items** panel listing hidden photos and comments, each with a **Restore** button. This replaces editing `status` in the Table Editor by hand. Restoring a comment whose photo is still hidden won't show it publicly until the photo is restored too, and the panel says so. Hiding or restoring keeps open comment panels open. The photo feed also has filter chips (All, Looks invasive, Looks native, Not sure).
+On the Neighborhood page, experts and editors see a **Hidden items** panel (inside the **Moderation** panel) listing hidden photos and comments, each with a **Restore** button. This replaces editing `status` in the Table Editor by hand. Restoring a comment whose photo is still hidden won't show it publicly until the photo is restored too, and the panel says so. Hiding or restoring keeps open comment panels open. The photo feed also has filter chips (All, Looks invasive, Looks native, Not sure).
 
 ## Automatic jobs (GitHub Actions)
 

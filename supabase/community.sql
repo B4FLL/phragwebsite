@@ -17,6 +17,7 @@ create table if not exists public.posts (
   image_path  text not null check (image_path ~ '^[0-9a-f-]{36}/[A-Za-z0-9._-]{1,80}$'),
   status      text not null default 'visible' check (status in ('visible','hidden')),
   hidden_by   uuid references auth.users(id),
+  approved    boolean not null default true,     -- false: a new member's photo waiting for a moderator (moderation.sql)
   check (image_path like user_id::text || '/%')   -- photos live in the poster's own folder
 );
 
@@ -30,6 +31,9 @@ create table if not exists public.comments (
   status      text not null default 'visible' check (status in ('visible','hidden')),
   hidden_by   uuid references auth.users(id)
 );
+-- Added later (moderation.sql adds it too): new members' photos wait for approval.
+alter table public.posts add column if not exists approved boolean not null default true;
+
 create index if not exists comments_post_idx on public.comments (post_id, created_at);
 create index if not exists posts_created_idx on public.posts (created_at desc);
 
@@ -123,6 +127,8 @@ create policy "moderators hide" on public.comments
 -- ---------- What the public sees ----------
 -- Locations are rounded to ~1 km unless the poster chose to show the exact spot.
 -- user ids are never exposed; "is_mine" tells the signed-in viewer which items are theirs.
+-- Photos waiting for approval stay out. moderation.sql has identical copies of these two views
+-- and of photo_is_visible below: change both files together.
 create or replace view public.public_posts as
   select p.id, p.created_at, p.author_name,
          case when p.precise then p.lat else round(p.lat::numeric, 2)::float8 end as lat,
@@ -136,7 +142,7 @@ create or replace view public.public_posts as
             where c.post_id = p.id and c.status = 'visible')::int as comment_count,
          coalesce(p.user_id = auth.uid(), false) as is_mine
   from public.posts p
-  where p.status = 'visible';
+  where p.status = 'visible' and p.approved;
 
 create or replace view public.public_comments as
   select c.id, c.post_id, c.created_at, c.author_name, c.body,
@@ -146,7 +152,7 @@ create or replace view public.public_comments as
                      where u.id = c.user_id and m.role = 'expert')) as author_is_expert,
          coalesce(c.user_id = auth.uid(), false) as is_mine
   from public.comments c
-  join public.posts p on p.id = c.post_id and p.status = 'visible'
+  join public.posts p on p.id = c.post_id and p.status = 'visible' and p.approved
   where c.status = 'visible';
 
 grant select on public.public_posts, public.public_comments to anon, authenticated;
@@ -166,7 +172,7 @@ on conflict (id) do update set public = false;
 -- Is this stored file the photo of a visible post? (A function, because visitors can't read the posts table.)
 create or replace function public.photo_is_visible(path text) returns boolean
 language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.posts where image_path = path and status = 'visible');
+  select exists (select 1 from public.posts where image_path = path and status = 'visible' and approved);
 $$;
 grant execute on function public.photo_is_visible(text) to anon, authenticated;
 

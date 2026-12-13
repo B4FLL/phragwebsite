@@ -16,6 +16,7 @@ Website and Utah tracking map for our FIRST LEGO League innovation project on in
 - `auth.js` – shared sign-in code; `cms.js` – lets members edit text and photos on the page
 - `supabase/cms.sql` – tables and rules for editable content and photos
 - `supabase/members.sql` – approved-email list for editors and experts
+- `supabase/site-history.sql` – re-visit checks and the treatment log on map dots, and acres on reports (run it after `members.sql`)
 - `supabase/access-requests.sql` – lets people ask for access and editors approve them and manage members from the website (run it after `members.sql`)
 - `community.html`, `community.js`, `community.css` – Neighborhood photo feed with comments and expert tags
 - `supabase/community.sql` – tables, privacy rules and photo storage for the Neighborhood feed
@@ -54,7 +55,7 @@ In PowerShell, any static server works; VS Code's "Live Server" extension is the
 GitHub Pages only serves static files, so community reports are stored in Supabase (free tier).
 
 1. Make a project at supabase.com.
-2. **SQL Editor**: paste and run `supabase/schema.sql`, then run `supabase/cms.sql` as a second query, then `supabase/members.sql` as a third, then `supabase/community.sql` as a fourth, then `supabase/herds.sql` as a fifth (cow herds on the map), then `supabase/report-extras.sql` as a sixth (photos and emails on reports), then `supabase/access-requests.sql` as a seventh (access requests and the Members section). After updating the site, re-run `schema.sql` (report spam limit), then `members.sql`, then `community.sql` (private photo storage) once; they are safe to re-run.
+2. **SQL Editor**: paste and run `supabase/schema.sql`, then run `supabase/cms.sql` as a second query, then `supabase/members.sql` as a third, then `supabase/community.sql` as a fourth, then `supabase/herds.sql` as a fifth (cow herds on the map), then `supabase/report-extras.sql` as a sixth (photos and emails on reports), then `supabase/access-requests.sql` as a seventh (access requests and the Members section), then `supabase/site-history.sql` as an eighth (checks, treatments and acres on the map). After updating the site, re-run `schema.sql` (report spam limit), then `members.sql`, then `community.sql` (private photo storage) once; they are safe to re-run.
 
    **Whenever you re-run `schema.sql` or `cms.sql`, run `members.sql` again afterwards.** Those two scripts reset some permission rules to the old user-ID tables, so people who are experts or editors only through the email list lose the ability to review reports or save edits until `members.sql` restores them.
 3. **Project Settings > API**: copy the Project URL and the `anon` public key into `config.js`.
@@ -80,6 +81,15 @@ Until step 3 is done the map runs in **demo mode** (reports stay in your own bro
   - **Who sees them:** only experts see the photo and the email, never the public map. Both are deleted with the report.
   - **After sending:** a panel explains what happens next, instead of a browser pop-up.
   - **Setup:** this needs `supabase/report-extras.sql` to be run once. Until then reports still save, just without the photo and email, and the reporter is told so.
+  - **Acres:** an optional "About how many acres?" box. It shows in the dot's popup, on the review dashboard and in downloads. Needs `supabase/site-history.sql`; until then the report saves without it and says so.
+- **Site history (checks and treatments):** every dot (iNaturalist, GBIF and community reports) has a **Site history** in its popup, newest first, with **Add a check** and **Log a treatment**. Both open an **Update this site** form in the side panel.
+  - **Check:** anyone, no sign-in, like reporting. Date and what they found: still there, bigger, smaller, or gone. Notes are optional.
+  - **Treatment:** signed-in people only. Method (herbicide, mowing or cutting, grazing, burning, other), date, who did it (a crew or organization, not a student's name), and **Did it work?** (not checked yet, worked, partly, didn't work). The person who logged it, and any expert or editor, can change **Did it work?** later from the popup.
+  - **How dots change:** an old record (over 5 years) that someone has checked in the last 5 years and found still there is no longer faded. A dot whose latest check found none is drawn **hollow**, and the filter "Include sites whose last check found none" hides those. A treated site gets an **outer black ring**. The legend explains both.
+  - Entries from approved experts get a **✓ Expert** tag. Who added an entry is never shown. Experts and editors can delete any entry; signed-in people can delete their own. Deleting a report for good deletes its history.
+  - **Downloads** (CSV and GeoJSON) gain four columns: `acres`, `last_checked`, `last_condition` and `treatments`.
+  - **Spam limit:** 10 entries per hour from one connection and 200 per hour overall (`prepare_site_event` in `supabase/site-history.sql`).
+  - **Setup:** run `supabase/site-history.sql` once. Until then the popups show no history section and everything else works as before. Demo mode keeps entries in the browser (`phragSiteEvents`).
   - **Spam limit:** photo uploads are capped at 60 per hour across the whole site.
 
 ## Expert review dashboard

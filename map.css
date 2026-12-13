@@ -19,7 +19,7 @@
 /* A thin line and some air between the panel's sections */
 .panel > section + section { margin-top: 24px; padding-top: 22px; border-top: 1px solid #ece8da; }
 .panel label { display: block; margin: 10px 0; font-size: 0.9rem; font-weight: 600; }
-.panel input[type="text"], .panel input[type="date"], .panel input[type="email"],
+.panel input[type="text"], .panel input[type="date"], .panel input[type="email"], .panel input[type="number"],
 .panel select, .panel textarea {
   display: block; width: 100%; margin-top: 4px; padding: 8px;
   font: inherit; font-weight: 400; border: 1px solid #bdb8a5; border-radius: 6px;
@@ -184,3 +184,27 @@
 
 /* Shown in place of the map when the map library couldn't load. */
 .map-failed { display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; background: #efece2; color: #5b2a18; font-weight: 600; }
+
+/* Site history in each dot's popup (map.js fillHistory) */
+.site-history { margin-top: 8px; padding-top: 6px; border-top: 1px solid #ece8da; }
+.site-history h5 { margin: 0 0 4px; font-size: 0.85rem; color: var(--green-dark); }
+.history-list { list-style: none; margin: 0; padding: 0; }
+.history-list li { margin: 0 0 6px; line-height: 1.4; }
+.history-expert { font-size: 0.75rem; font-weight: 700; color: #1f6b3a; background: #e3f1e7; border-radius: 999px; padding: 0 6px; white-space: nowrap; }
+.history-note { color: #555; font-size: 0.85rem; }
+.history-follow { font-size: 0.85rem; }
+.history-follow select { font: inherit; padding: 1px 2px; }
+.leaflet-container .site-history .link-btn { padding: 2px 0; font-size: inherit; }
+.history-delete { color: #a33 !important; }
+.history-actions { margin: 6px 0 0 !important; }
+
+/* The "Update this site" form in the panel */
+.kind-choice { border: 0; margin: 0; padding: 0; }
+.kind-choice legend { font-size: 0.9rem; font-weight: 600; padding: 0; margin-bottom: 4px; }
+.panel .kind-choice label { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; margin: 6px 0; }
+.kind-choice input { margin-top: 4px; flex: none; }
+#site-update .notice { font-size: 0.88rem; }
+
+/* Legend swatches for the history looks */
+.map-legend .sw.gone { border: 2.5px solid #c0392b; background: transparent; }
+.map-legend .sw.treated { background: #c0392b; border: 2px solid #fff; box-shadow: 0 0 0 2px #111; width: 12px; height: 12px; margin: 1px; }

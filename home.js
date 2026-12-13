@@ -73,7 +73,7 @@
     const reports = read("phragReports").filter((r) => r.status !== "rejected");
     show("reports", reports.length);
     show("verified", reports.filter((r) => r.status === "verified").length);
-    show("posts", read("phragPosts").filter((p) => p.status === "visible").length);
+    show("posts", read("phragPosts").filter((p) => p.status === "visible" && p.approved !== false).length);
     show("herds", read("phragHerds").length);
     return;
   }

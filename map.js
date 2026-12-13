@@ -632,7 +632,7 @@ const PHOTO_PATH = /^[0-9a-f-]{36}\/[A-Za-z0-9._-]{1,80}$/;
 async function listPhotoPosts() {
   if (demo) {
     return JSON.parse(localStorage.getItem("phragPosts") || "[]")
-      .filter((p) => p.status === "visible")
+      .filter((p) => p.status === "visible" && p.approved !== false) // waiting photos stay off the map
       .map((p) => ({
         ...p, imageUrl: p.image_url,
         lat: p.precise ? p.lat : Math.round(p.lat * 100) / 100,

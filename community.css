@@ -88,3 +88,18 @@ select.chip { appearance: auto; }
 .report-actions .button { margin: 0; padding: 7px 14px; font-size: 0.9rem; }
 #hidden-msg:empty { display: none; }
 #hidden-msg { margin: 8px 0 0; font-weight: 600; color: var(--green-dark); }
+
+/* Moderation (experts and editors): emails, the moderation lists and their buttons */
+.author-email { font-size: 0.8rem; color: var(--muted); background: #f1efe6; padding: 1px 6px; border-radius: 4px; overflow-wrap: anywhere; }
+.mod-panel, .my-pending { scroll-margin-top: calc(72px + var(--bar-h, 0px)); }
+.mod-panel { margin: 16px 0; padding: 12px 16px; border: 1px solid #d8d2bd; border-radius: 8px; background: #faf8f1; }
+.mod-panel h2.sub { margin: 0 0 6px; }
+.mod-panel .hidden-panel { margin: 8px 0; }
+#mod-msg:empty { display: none; }
+#mod-msg { margin: 6px 0; font-weight: 600; color: var(--green-dark); }
+.mod-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.mod-actions button { font: inherit; font-size: 0.88rem; padding: 5px 12px; cursor: pointer; }
+.hidden-item { align-items: flex-start; }
+.report-form .button.danger { background: #a3281c; color: #fff; }
+.my-pending { margin: 12px 0; padding: 10px 14px; border-left: 3px solid var(--tan); background: var(--tint); border-radius: 0 8px 8px 0; }
+.my-pending h2.sub { margin: 0 0 4px; font-size: 1.05rem; }

@@ -78,12 +78,38 @@
           <button class="chip" type="button" data-guess="unsure" aria-pressed="false">Not sure</button>
         </div>
 
-        <!-- Only shown to experts and editors. -->
-        <details id="hidden-panel" class="hidden-panel" hidden>
-          <summary>Hidden items (<span id="hidden-count">0</span>) <span class="small">moderators only</span></summary>
-          <p id="hidden-msg" class="small" role="status"></p>
-          <div id="hidden-list"></div>
-        </details>
+        <!-- The poster's own photos that wait for a moderator (new members only). -->
+        <section id="my-pending" class="my-pending" hidden>
+          <h2 class="sub">Your photos waiting for approval</h2>
+          <p id="my-pending-msg" class="small" role="status">A moderator checks the first few photos from each new member before everyone can see them. This usually takes a day or two.</p>
+          <div id="my-pending-list"></div>
+        </section>
+
+        <!-- Only shown to experts and editors. Needs supabase/moderation.sql for everything but "Hidden items". -->
+        <section id="moderation" class="mod-panel" hidden>
+          <h2 class="sub">Moderation <span class="small">experts and editors only</span></h2>
+          <p id="mod-msg" class="small" role="status"></p>
+          <details id="pending-panel" class="hidden-panel" hidden>
+            <summary>Waiting for approval (<span id="pending-count">0</span>)</summary>
+            <p class="small">Photos from new members wait here until one of you approves them. After 3 approved photos, a member's photos go up straight away.</p>
+            <div id="pending-list"></div>
+          </details>
+          <details id="reported-panel" class="hidden-panel" hidden>
+            <summary>Reported (<span id="reported-count">0</span>)</summary>
+            <p class="small">Still public, but someone reported them. 3 reports from different people hide an item automatically.</p>
+            <div id="reported-list"></div>
+          </details>
+          <details id="hidden-panel" class="hidden-panel" hidden>
+            <summary>Hidden items (<span id="hidden-count">0</span>) <span class="small">moderators only</span></summary>
+            <p id="hidden-msg" class="small" role="status"></p>
+            <div id="hidden-list"></div>
+          </details>
+          <details id="blocked-panel" class="hidden-panel" hidden>
+            <summary>Blocked accounts (<span id="blocked-count">0</span>)</summary>
+            <p class="small">A blocked account can't post, comment or report, and everything it posted is hidden. Unblocking puts those posts back.</p>
+            <div id="blocked-list"></div>
+          </details>
+        </section>
 
         <form id="post-form" class="composer" hidden>
           <h2 class="sub">Share a photo</h2>

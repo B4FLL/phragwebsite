@@ -9,6 +9,18 @@
   const ROLE_CACHE = "phragRoles"; // last role check that worked, kept for this browser tab
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+  // Instant guess at whether someone is signed in, from the sign-in this browser has saved
+  // (no network). The account button uses it so it doesn't say "Sign in" while getMember waits
+  // on the database for roles, which can take seconds when it is slow or waking up. getMember
+  // still has the final say (a saved sign-in can turn out to be expired).
+  function savedSignIn() {
+    try {
+      if (demo) return localStorage.getItem("phragDemoMember") === "1";
+      const key = (sb.auth && sb.auth.storageKey) || `sb-${new URL(cfg.supabaseUrl).hostname.split(".")[0]}-auth-token`;
+      return !!localStorage.getItem(key);
+    } catch (e) { return false; }
+  }
+
   // Returns null when signed out, else { id, email, isEditor, isExpert, roleError }.
   // Anyone signed in is returned; the flags say whether they also have a member role.
   // roleError is true when the role check itself failed (not the same as "no role"), so pages
@@ -194,5 +206,5 @@
     link.setAttribute("href", "login.html#manage-members");
   }
 
-  window.phrag = { cfg, demo, sb, getMember, photoUrls, googleEnabled, signInWithGoogle, access, labelAccount };
+  window.phrag = { cfg, demo, sb, getMember, savedSignIn, photoUrls, googleEnabled, signInWithGoogle, access, labelAccount };
 })();

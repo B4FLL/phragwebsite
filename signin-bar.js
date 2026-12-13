@@ -6,7 +6,7 @@
 // on in Supabase, a "Continue with Google" button appears there too. For signed-in visitors it reads
 // "My account" and goes to the Members page. Needs auth.js loaded first.
 (function () {
-  const { demo, sb, getMember, labelAccount, googleEnabled, signInWithGoogle } = window.phrag;
+  const { demo, sb, getMember, savedSignIn, labelAccount, googleEnabled, signInWithGoogle } = window.phrag;
   const header = document.querySelector(".site-header");
   const account = header && header.querySelector(".nav-account");
   if (!account) return;
@@ -115,11 +115,12 @@
   });
 
   // Label the button to match who is here, and close the panel right after a sign-in.
-  async function refresh() {
-    let member = null;
-    try { member = await getMember(); } catch (e) { /* treat as signed out */ }
-    signedIn = !!member;
-    labelAccount(account, member);
+  // The role check (getMember) asks the database and can take seconds, so the button first
+  // follows the saved sign-in, then gets its final label (and an editor's number) after.
+  function show(on, member) {
+    signedIn = on;
+    if (member !== undefined) labelAccount(account, member);
+    else account.textContent = on ? "My account" : "Sign in";
     if (signedIn) {
       account.removeAttribute("aria-expanded");
       account.removeAttribute("aria-controls");
@@ -129,6 +130,18 @@
       account.setAttribute("aria-expanded", String(!bar.hidden));
     }
   }
+  async function refresh() {
+    if (sb) {
+      try {
+        const { data } = await sb.auth.getSession(); // no database call; also picks up a sign-in just finished
+        if (data.session && !signedIn) show(true);
+      } catch (e) { /* the full check below decides */ }
+    }
+    let member = null;
+    try { member = await getMember(); } catch (e) { /* treat as signed out */ }
+    show(!!member, member);
+  }
+  if (savedSignIn()) show(true);
   if (sb) sb.auth.onAuthStateChange((event) => {
     if (event === "SIGNED_IN" || event === "SIGNED_OUT") setTimeout(refresh, 0);
   });

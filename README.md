@@ -16,6 +16,7 @@ Website and Utah tracking map for our FIRST LEGO League innovation project on in
 - `auth.js` – shared sign-in code; `cms.js` – lets members edit text and photos on the page
 - `supabase/cms.sql` – tables and rules for editable content and photos
 - `supabase/members.sql` – approved-email list for editors and experts
+- `map-export.js` – builds the KML and Shapefile downloads on the map (load before `map.js`)
 - `supabase/site-history.sql` – re-visit checks and the treatment log on map dots, and acres on reports (run it after `members.sql`)
 - `supabase/access-requests.sql` – lets people ask for access and editors approve them and manage members from the website (run it after `members.sql`)
 - `community.html`, `community.js`, `community.css` – Neighborhood photo feed with comments and expert tags
@@ -88,6 +89,8 @@ Until step 3 is done the map runs in **demo mode** (reports stay in your own bro
   - **How dots change:** an old record (over 5 years) that someone has checked in the last 5 years and found still there is no longer faded. A dot whose latest check found none is drawn **hollow**, and the filter "Include sites whose last check found none" hides those. A treated site gets an **outer black ring**. The legend explains both.
   - Entries from approved experts get a **✓ Expert** tag. Who added an entry is never shown. Experts and editors can delete any entry; signed-in people can delete their own. Deleting a report for good deletes its history.
   - **Downloads** (CSV and GeoJSON) gain four columns: `acres`, `last_checked`, `last_condition` and `treatments`.
+- **GIS downloads:** **Share and download** also offers **KML** (Google Earth and most GIS programs; dots colored by kind) and a zipped **Shapefile** (ArcGIS, QGIS; WGS84 points). Both are built in the browser by `map-export.js`, with no library. They hold the same records and columns as the CSV; Shapefile column names are cut to 10 letters (`LASTCHECK`, `LASTCOND`, `TREATMENTS`…) and long text to 254 bytes, as the format requires.
+- **Sharing verified reports with other databases:** the review dashboard's **Share verified (Darwin Core)** button downloads every verified report in Darwin Core, the standard columns GBIF and many invasive-species databases read. It has exact locations, the expert note and acres, but never reporters' names or emails. EDDMapS uses its own Bulk Data Entry Template (download it from eddmaps.org); copy the date, latitude, longitude and species across from this file.
   - **Spam limit:** 10 entries per hour from one connection and 200 per hour overall (`prepare_site_event` in `supabase/site-history.sql`).
   - **Setup:** run `supabase/site-history.sql` once. Until then the popups show no history section and everything else works as before. Demo mode keeps entries in the browser (`phragSiteEvents`).
   - **Spam limit:** photo uploads are capped at 60 per hour across the whole site.

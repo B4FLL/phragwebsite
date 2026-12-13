@@ -45,6 +45,7 @@
           <button type="button" id="refresh-btn" class="rv-btn">Refresh</button>
           <button type="button" id="export-btn" class="rv-btn">Download spreadsheet</button>
           <button type="button" id="import-btn" class="rv-btn">Upload decisions</button>
+          <button type="button" id="dwc-btn" class="rv-btn" title="Every verified report, in the Darwin Core columns that GBIF and other databases use">Share verified (Darwin Core)</button>
           <input type="file" id="import-file" accept=".csv,text/csv" hidden>
           <button type="button" id="help-btn" class="rv-btn" aria-label="Help and keyboard shortcuts">Help</button>
         </div>
@@ -141,6 +142,8 @@
         <li>Save as CSV, then press <strong>Upload decisions</strong>. You'll see a summary before anything changes.</li>
       </ol>
       <p class="rv-warning">The spreadsheet contains exact locations and reporters' names. Keep it private and delete it when you're done.</p>
+      <h3>Sharing verified reports with other databases</h3>
+      <p><strong>Share verified (Darwin Core)</strong> downloads every verified report (all tabs) in Darwin Core, the standard columns used by GBIF and many invasive-species databases. It has exact locations, the expert note and acres, but no reporters' names or emails. To send records to EDDMapS, download its current Bulk Data Entry Template from eddmaps.org and copy the matching columns across (date, latitude, longitude, species). Share exact locations only with agencies that need them.</p>
       <form method="dialog"><button class="rv-btn">Close</button></form>
     </dialog>
 

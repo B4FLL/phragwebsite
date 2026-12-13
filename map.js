@@ -1005,7 +1005,7 @@ $("copy-link").addEventListener("click", async () => {
 
 function download(filename, type, text) {
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.href = URL.createObjectURL(text instanceof Blob ? text : new Blob([text], { type }));
   a.download = filename;
   document.body.appendChild(a);
   a.click();
@@ -1023,6 +1023,7 @@ const FIELDS = ["source", "category", "taxon", "date", "lat", "lng", "status", "
   "acres", "last_checked", "last_condition", "treatments"];
 const stamp = () => localDate(new Date());
 
+const CREDITS = "Records from iNaturalist and GBIF.org (licensed per record, see each license field) and community reports from the Phragmites Project (Utah). Community report locations are rounded to about 1 km.";
 $("dl-csv").addEventListener("click", () => {
   const rows = visibleMarkers().map((x) => x.rec);
   const csv = [FIELDS.join(","), ...rows.map((r) => FIELDS.map((f) => csvCell(r[f])).join(","))].join("\r\n");
@@ -1033,11 +1034,22 @@ $("dl-geojson").addEventListener("click", () => {
   const rows = visibleMarkers().map((x) => x.rec);
   const geo = {
     type: "FeatureCollection",
-    credits: "Records from iNaturalist and GBIF.org (licensed per record, see each license field) and community reports from the Phragmites Project (Utah). Community report locations are rounded to about 1 km.",
+    credits: CREDITS,
     features: rows.map(({ lat, lng, ...props }) => ({ type: "Feature", geometry: { type: "Point", coordinates: [lng, lat] }, properties: props })),
   };
   download(`utah-phragmites-${stamp()}.geojson`, "application/geo+json", JSON.stringify(geo));
   showHint(`Downloaded ${rows.length.toLocaleString()} records.`);
+});
+
+$("dl-kml").addEventListener("click", () => {
+  const rows = visibleMarkers().map((x) => x.rec);
+  download(`utah-phragmites-${stamp()}.kml`, "application/vnd.google-earth.kml+xml", window.phragExport.kml(rows, CREDITS));
+  showHint(`Downloaded ${rows.length.toLocaleString()} records.`);
+});
+$("dl-shp").addEventListener("click", () => {
+  const rows = visibleMarkers().map((x) => x.rec);
+  download(`utah-phragmites-shapefile-${stamp()}.zip`, "application/zip", window.phragExport.shapefile(rows));
+  showHint(`Downloaded ${rows.length.toLocaleString()} records. Unzip the file, then open the .shp in your GIS program.`);
 });
 
 if (demo) {

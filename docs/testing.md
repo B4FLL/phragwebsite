@@ -29,6 +29,7 @@ The site has no automated test suite. Changes are checked by hand or with one-of
 | 2026-12-13 | Ask for access and approve it on the website, Members section for editors, Continue with Google | [evidence/access-requests.md](evidence/access-requests.md) |
 | 2026-12-13 | Account button said "Sign in" for seconds after signing in, while the role check waited on the database | [evidence/account-label.md](evidence/account-label.md) |
 | 2026-12-13 | Site timeline: re-visit checks and treatment log on every map dot, hollow/ringed dots, acres on reports | [evidence/site-timeline.md](evidence/site-timeline.md) |
+| 2026-12-13 | Quick wins: KML and Shapefile downloads, Darwin Core export of verified reports | [evidence/quick-wins.md](evidence/quick-wins.md) |
 
 Screenshots used by the evidence files are in [testing/](testing/). To add an entry, create `evidence/<fix-name>.md` and add a row above.
 

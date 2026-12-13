@@ -2,6 +2,9 @@ const { demo, sb, getMember, access, labelAccount, googleEnabled, signInWithGoog
 const $ = (id) => document.getElementById(id);
 const RESEND_SECONDS = 60;
 
+// Until the role check answers (it can take seconds), label the menu button from the saved sign-in.
+if (window.phrag.savedSignIn()) document.querySelector(".nav-account").textContent = "My account";
+
 async function render() {
   $("demo-note").hidden = !demo;
   $("demo-btn").hidden = !demo;

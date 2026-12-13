@@ -1117,6 +1117,18 @@ $("pick-btn").addEventListener("click", () => {
 });
 $("cancel-btn").addEventListener("click", () => { clearPhoto(); closeForm(); });
 
+// "Not sure which kind?" checklist (id-helper.js). Its answer fills in the guess, and a short line of
+// the answers is added to the notes when the report is sent, so the expert sees what was observed.
+let checklistSummary = "";
+const idHelper = window.phragIdHelper && window.phragIdHelper.mount($("id-help-box"), {
+  onUse(guess, summary) {
+    form.id_guess.value = guess;
+    checklistSummary = summary;
+    $("id-help").open = false;
+    form.id_guess.focus();
+  },
+});
+
 // Photo: show it, and use the location saved in it (if any) for the pin.
 function clearPhoto() { form.photo.value = ""; $("report-preview").hidden = true; $("report-preview").removeAttribute("src"); }
 form.photo.addEventListener("change", async () => {
@@ -1180,7 +1192,7 @@ form.addEventListener("submit", async (e) => {
     observed_on: form.observed_on.value,
     id_guess: form.id_guess.value,
     patch_size: form.patch_size.value,
-    notes: form.notes.value.trim() || null,
+    notes: [form.notes.value.trim(), checklistSummary].filter(Boolean).join("\n").slice(0, 1000) || null,
     reporter: form.reporter.value.trim() || null,
   };
   const acres = Number(form.area_acres.value);
@@ -1205,6 +1217,8 @@ form.addEventListener("submit", async (e) => {
       : photoProblem ? "We couldn't attach your photo, so the report was sent without it." : "";
     $("report-extra-note").hidden = !$("report-extra-note").textContent;
     form.reset();
+    checklistSummary = "";
+    if (idHelper) idHelper.reset();
     clearPhoto();
     closeForm();
     $("form-msg").textContent = "";
@@ -1220,6 +1234,26 @@ form.addEventListener("submit", async (e) => {
     submitBtn.disabled = false;
   }
 });
+
+// ---------- This time of year ----------
+// Show the season for today's month (the visitor's own clock); fold the other three under "Other seasons".
+(function showSeason() {
+  const box = $("seasons");
+  if (!box) return;
+  const month = new Date().getMonth() + 1;
+  const all = [...box.querySelectorAll(".season")];
+  const now = all.find((x) => x.dataset.months.split(",").map(Number).includes(month)) || all[0];
+  now.classList.add("season-now");
+  const more = document.createElement("details");
+  more.className = "season-more";
+  const sum = document.createElement("summary");
+  sum.textContent = "Other seasons";
+  more.append(sum);
+  // In calendar order, starting after the current season.
+  const at = all.indexOf(now);
+  for (let i = 1; i < all.length; i++) more.append(all[(at + i) % all.length]);
+  now.after(more);
+})();
 
 // ---------- Site update form (a check or a treatment on an existing dot) ----------
 const siteForm = $("site-form");

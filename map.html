@@ -81,6 +81,10 @@
               <option value="native">Native Phragmites</option>
             </select>
           </label>
+          <details id="id-help" class="id-help">
+            <summary>Not sure which kind? Answer a few questions</summary>
+            <div id="id-help-box"></div>
+          </details>
           <label>Patch size
             <select name="patch_size" required>
               <option value="single">A few stems</option>
@@ -115,6 +119,29 @@
           <button class="link-btn" type="button" id="cancel-btn">Cancel</button>
           <p id="form-msg" class="small" role="status"></p>
         </form>
+      </section>
+
+      <!-- What land managers do this time of year. map.js shows the current season and folds the rest
+           under "Other seasons". Only facts cited on the home page ("Does grazing work?" sources). -->
+      <section id="seasons" class="seasons">
+        <h2 class="sub">This time of year</h2>
+        <div class="season" data-season="winter" data-months="12,1,2">
+          <h3>Winter (December–February)</h3>
+          <p>Phragmites is dormant. Last year's stems and seed heads still stand, and on the invasive kind the old leaf sheaths stay stuck to the stems even in winter, so it's a good time to spot stands and report them. Where herbicide was sprayed in the fall, the dead stems are usually mowed or trampled afterwards. [1]</p>
+        </div>
+        <div class="season" data-season="spring" data-months="3,4,5">
+          <h3>Spring (March–May)</h3>
+          <p>New shoots come up. Young spring Phragmites has about as much protein as alfalfa hay, so cows eat it best now. [2] Where grazing is planned, the water is lowered by about May 1 and cows go on in May, once the reed is 2–3 feet tall. [1]</p>
+        </div>
+        <div class="season" data-season="summer" data-months="6,7,8">
+          <h3>Summer (June–August)</h3>
+          <p>Grazing season. Later in the season Phragmites is poorer feed. [2] If herbicide comes next, the cows come off by mid-July to early August so the reed regrows before spraying. [1]</p>
+        </div>
+        <div class="season" data-season="fall" data-months="9,10,11">
+          <h3>Fall (September–November)</h3>
+          <p>Herbicide sprayed in the fall works best, on the regrowth after grazing. It is the most effective single method for killing it. [1]</p>
+        </div>
+        <p class="small">Treatment is for land managers and licensed crews. Please don't cut, pull or spray Phragmites yourself; report it instead. Sources [1] and [2]: see <a href="index.html#grazing-sources">“Does grazing work?” sources</a>.</p>
       </section>
 
       <!-- Opened from a dot's "Add a check" or "Log a treatment" (map.js). Needs supabase/site-history.sql. -->
@@ -295,6 +322,7 @@
   <script src="translate.js"></script>
   <script src="signin-bar.js"></script>
   <script src="map-export.js"></script>
+  <script src="id-helper.js"></script>
   <script src="map.js"></script>
 </body>
 </html>

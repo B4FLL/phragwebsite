@@ -36,7 +36,11 @@
         </p>
 
         <div id="signed-out" hidden>
-          <p>Sign in with a link sent to your email. No password needed. Anyone can sign in to share photos and comment in <a href="community.html">Neighborhood</a>; team members and experts also get their editing and review tools here.</p>
+          <p>Sign in with Google or with a link sent to your email. No password needed. Anyone can sign in to share photos and comment in <a href="community.html">Neighborhood</a>; team members and experts also get their editing and review tools here.</p>
+          <div id="google-signin" class="google-signin" hidden>
+            <button id="google-btn" class="google-btn" type="button"><svg aria-hidden="true" viewBox="0 0 48 48" width="18" height="18"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.2l7.9 6.2C12.5 13.6 17.8 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.6c0-1.6-.1-3.1-.4-4.6H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.8c4.3-4 6.9-9.9 6.9-17.1z"/><path fill="#FBBC05" d="M10.6 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.2C1 16.6 0 20.2 0 24s1 7.4 2.7 10.8l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.8c-2.1 1.4-4.8 2.3-8.5 2.3-6.2 0-11.5-4.2-13.4-9.9l-7.9 6.2C6.6 42.6 14.6 48 24 48z"/></svg><span>Continue with Google</span></button>
+            <p class="or-line"><span>or use any email</span></p>
+          </div>
           <form id="login-form" class="stack">
             <label>Email
               <input type="email" name="email" placeholder="you@example.org" autocomplete="email" required>
@@ -57,9 +61,47 @@
             problem. <a href="login.html">Reload this page</a> to try again.
           </p>
           <p id="no-role" class="notice" hidden>
-            You can share photos and comment in Neighborhood. If you expected team or expert
-            access, ask an admin to add this email address to the member list, then reload.
+            You can share photos and comment in Neighborhood. If you're on the team or an
+            expert, ask for access below and a team member will approve it.
           </p>
+
+          <!-- Asking for a role (login.js). Needs supabase/access-requests.sql; hidden until it answers. -->
+          <section id="request-access" class="account-box" hidden>
+            <h2 class="sub">Ask for access</h2>
+            <form id="request-form" class="stack">
+              <fieldset class="role-choice">
+                <legend>I am</legend>
+                <label><input type="radio" name="role" value="editor"> On the team: I edit the website</label>
+                <label><input type="radio" name="role" value="expert"> An expert: I check plant reports on the map</label>
+              </fieldset>
+              <label>Who are you? <span class="small">(so the team knows it's really you)</span>
+                <textarea name="note" rows="2" maxlength="300" placeholder="e.g. Sam, team member, or Dr. Lee, USU Extension"></textarea>
+              </label>
+              <button class="button" type="submit">Send request</button>
+            </form>
+            <p id="request-msg" role="status"></p>
+            <ul id="my-requests" class="plain-list"></ul>
+          </section>
+
+          <!-- Editors only: approve requests and manage the member list (login.js). -->
+          <section id="manage-members" class="account-box" hidden>
+            <h2 class="sub">Members</h2>
+            <h3 id="requests-heading">Waiting for approval</h3>
+            <p id="requests-empty" class="small">No one is waiting.</p>
+            <ul id="request-list" class="member-list"></ul>
+            <h3>Add someone</h3>
+            <p class="small">Add their email now; they get the role whenever they first sign in with it (email link or Google).</p>
+            <form id="add-member-form" class="add-member">
+              <label>Email <input type="email" name="email" required autocomplete="off" placeholder="name@example.org"></label>
+              <label>Role
+                <select name="role"><option value="editor">Editor</option><option value="expert">Expert</option></select>
+              </label>
+              <button class="button" type="submit">Add</button>
+            </form>
+            <p id="members-msg" role="status"></p>
+            <h3>Current members</h3>
+            <ul id="member-list" class="member-list"></ul>
+          </section>
           <div id="actions" class="stack">
             <a class="button" href="community.html">Go to Neighborhood photos</a>
           </div>

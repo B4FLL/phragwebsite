@@ -226,3 +226,20 @@
 .area-costs-head { font-weight: 600; }
 .area-costs { margin: 4px 0 8px; padding-left: 18px; }
 .area-costs li { margin: 4px 0; line-height: 1.45; }
+
+/* "Phragmites near me" (nearby.js) */
+.nearby { border-left: 3px solid var(--tan); padding-left: 10px; }
+.nearby.on { border-left-color: #c0392b; }
+.nearby-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.nearby-row .button { margin: 0; }
+.panel .nearby-range { margin: 0; font-weight: 400; }
+.nearby-range select { margin-left: 4px; font: inherit; padding: 4px 6px; }
+.nearby-list { margin: 6px 0; padding-left: 20px; font-size: 0.88rem; }
+.nearby-list li { margin: 3px 0; }
+.panel .nearby-check { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; margin: 6px 0; }
+.nearby-check input { margin-top: 3px; }
+#nearby-status:empty, #nearby-notify-note:empty { display: none; }
+.nearby-alert { position: absolute; top: 68px; /* below the search box */ left: 50%; transform: translateX(-50%); z-index: 1100; margin: 0; width: max-content; max-width: calc(100% - 120px);
+  padding: 10px 14px; border-radius: 10px; background: #fff; border: 2px solid #c0392b; box-shadow: 0 4px 14px rgba(0,0,0,.25); font-size: 0.9rem; font-weight: 600; color: #7a1d12; }
+.nearby-alert .link-btn { font-weight: 600; }
+.map-wrap.full .nearby-alert { top: 72px; }

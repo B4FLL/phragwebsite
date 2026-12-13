@@ -46,7 +46,7 @@ This is a snapshot from 2026-11-28. Check the code, `git log` and the live site 
 | Page | Purpose | Page script |
 |---|---|---|
 | `index.html` | Project story: The Problem, Research, Solution (a three-step section), Does grazing work?, Experts, Our journey, What we've done so far, Team, Contact Us, Sources | `home.js`, `cms.js` |
-| `map.html` | Utah map of Phragmites records, report form, expert review queue with Rejected and Verified lists, cow herds layer | `map.js`, `map.css` |
+| `map.html` | Utah map of Phragmites records, report form, expert review queue with Rejected and Verified lists, cow herds layer, Measure an area, Phragmites near me (live location alerts, on the device only) | `map.js`, `map.css`, `area-tool.js`, `nearby.js`, `notify-sw.js` |
 | `review.html` | Expert review dashboard: filters, evidence map, keyboard shortcuts, batch actions with undo, spreadsheet download and upload. Experts only | `review-csv.js`, `review.js`, `review.css` |
 | `community.html` ("Neighborhood") | Photo feed with comments, expert tags, filter chips, reporting and moderation | `community.js`, `community.css` |
 | `identify.html` | How to tell invasive from native Phragmites | — |

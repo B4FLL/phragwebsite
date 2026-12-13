@@ -561,3 +561,15 @@ body:not(.editing) #experts p[data-edit]:empty { display: none; }
 .nav-count { display: inline-block; min-width: 1.4em; margin-inline-start: 2px; padding: 0 5px; font-size: 0.8rem; line-height: 1.4em; text-align: center; color: var(--green-dark); background: var(--tan); border-radius: 999px; }
 .site-nav .nav-account:hover .nav-count { background: var(--green-dark); color: var(--tan); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* "Not sure which kind?" checklist (id-helper.js): Identify page and the map's report form */
+.id-helper { display: grid; gap: 10px; margin: 8px 0 12px; }
+.idh-q { margin: 0; padding: 8px 12px 10px; border: 1px solid var(--tint-border); border-radius: 8px; background: #fff; }
+.idh-q legend { font-weight: 700; font-size: 0.95rem; padding: 0 4px; }
+.id-helper .idh-q label { display: flex; gap: 8px; align-items: flex-start; margin: 4px 0; font-weight: 400; font-size: 0.92rem; line-height: 1.4; }
+.idh-q input { flex: none; margin-top: 3px; width: auto; }
+.idh-result { margin: 0; font-weight: 700; }
+.idh-result[data-guess="invasive"] { color: #a12f22; }
+.idh-result[data-guess="native"] { color: #1f5a92; }
+.id-helper .idh-use { justify-self: start; margin: 0; border: 0; font: inherit; font-weight: 600; cursor: pointer; }
+.idh-note { margin: 0; color: var(--muted); }

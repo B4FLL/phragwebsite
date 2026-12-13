@@ -208,3 +208,12 @@
 /* Legend swatches for the history looks */
 .map-legend .sw.gone { border: 2.5px solid #c0392b; background: transparent; }
 .map-legend .sw.treated { background: #c0392b; border: 2px solid #fff; box-shadow: 0 0 0 2px #111; width: 12px; height: 12px; margin: 1px; }
+
+/* "This time of year" (map.js showSeason) */
+.seasons h3 { font-size: 0.95rem; margin: 10px 0 4px; color: var(--green-dark); }
+.seasons .season p { margin: 0 0 8px; }
+.seasons .season-now { background: var(--tint, #f6f0e1); border-left: 3px solid var(--tan, #c9a66b); padding: 2px 12px 4px; border-radius: 0 6px 6px 0; }
+.season-more summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; color: var(--green); margin: 6px 0; }
+
+/* "Not sure which kind?" checklist (id-helper.js), in the report form and on the Identify page */
+.id-help summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; color: var(--green); margin: 4px 0 8px; }

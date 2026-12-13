@@ -34,3 +34,19 @@ Date: 2026-12-13. No database change is needed for any of these. The parts below
   - the right season shows for December, July, October and April (with a fixed browser clock), with the other three folded;
   - the checklist fits a phone screen, and there are no page errors.
 - Screenshots: [testing/id-checklist-form.png](../testing/id-checklist-form.png), [testing/seasons.png](../testing/seasons.png)
+
+## 3. Measure an area and estimate costs (branch `feat/area-cost`)
+
+- `area-tool.js` lets people outline an area by clicking corners, or by panning and pressing **Add the center of the map** with the keyboard. It shows:
+  - the acres and hectares (spherical polygon area);
+  - the records shown on the map inside the outline, by kind, with how many were treated or last checked as gone;
+  - a cost line for each method in the home page's comparison table. Costs are read from `index.html` and overridden by saved edits in `site_content`. Only per-acre costs are multiplied by the area.
+- **How it was checked:** `tests/area-tool.check.js` passed 16/16 in demo mode. It checks that:
+  - a 0.01° square at 40°N measures 949,215 m², within 0.1% of the expected value;
+  - the cost reader picks out "$100 per acre", "$80–120 per acre" and "$1,200 an acre", and ignores per-AUM, per-collar and no-number costs;
+  - clicking four corners gives about 235 acres and counts the report inside, mowing comes to about $23,540, and grazing, collars and herbicide are quoted;
+  - Undo, Done, Start over, keyboard outlining, and stopping when a report is started all work;
+  - a cost changed with Edit page (a range) and an added fifth method are used;
+  - there are no page errors.
+- Screenshot: [testing/area-tool.png](../testing/area-tool.png)
+- **Caught by an older test:** `critic-fixes` blocks both map CDNs, and with the map library missing the area tool raised a second error ("map is not defined"). It now checks for Leaflet before touching the map. All 23 checks pass.

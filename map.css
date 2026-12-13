@@ -217,3 +217,12 @@
 
 /* "Not sure which kind?" checklist (id-helper.js), in the report form and on the Identify page */
 .id-help summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; color: var(--green); margin: 4px 0 8px; }
+
+/* "Measure an area" (area-tool.js) */
+.area-buttons { margin: 6px 0; line-height: 2; }
+.area-buttons .link-btn:disabled { color: #999; text-decoration: none; cursor: default; }
+.area-result .area-size { font-size: 1.05rem; font-weight: 700; color: var(--green-dark); margin: 8px 0 4px; }
+.area-result p { margin: 6px 0; }
+.area-costs-head { font-weight: 600; }
+.area-costs { margin: 4px 0 8px; padding-left: 18px; }
+.area-costs li { margin: 4px 0; line-height: 1.45; }

@@ -259,6 +259,22 @@
 
 
 
+      <section id="area-panel">
+        <h2 class="sub">Measure an area</h2>
+        <p class="small">Outline a patch or a whole wetland to see its size, the records inside it, and rough treatment costs from our sources.</p>
+        <button id="area-btn" class="button small-btn" type="button">Outline an area</button>
+        <div id="area-tools" hidden>
+          <p id="area-info" class="small" role="status"></p>
+          <p class="area-buttons">
+            <button id="area-center" class="link-btn" type="button" title="Move the map with the arrow keys or the search box first">Add the center of the map</button>
+            · <button id="area-undo" class="link-btn" type="button">Undo last corner</button>
+            · <button id="area-clear" class="link-btn" type="button">Start over</button>
+            · <button id="area-done" class="link-btn" type="button">Done</button>
+          </p>
+          <div id="area-result" class="area-result"></div>
+        </div>
+      </section>
+
       <details class="panel-fold">
         <summary>Share and download</summary>
         <button id="copy-link" class="link-btn" type="button">Copy link to this view</button><br>
@@ -324,5 +340,6 @@
   <script src="map-export.js"></script>
   <script src="id-helper.js"></script>
   <script src="map.js"></script>
+  <script src="area-tool.js"></script>
 </body>
 </html>

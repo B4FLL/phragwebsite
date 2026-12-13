@@ -50,7 +50,7 @@ This is a snapshot from 2026-11-28. Check the code, `git log` and the live site 
 | `review.html` | Expert review dashboard: filters, evidence map, keyboard shortcuts, batch actions with undo, spreadsheet download and upload. Experts only | `review-csv.js`, `review.js`, `review.css` |
 | `community.html` ("Neighborhood") | Photo feed with comments, expert tags, filter chips, reporting and moderation | `community.js`, `community.css` |
 | `identify.html` | How to tell invasive from native Phragmites | — |
-| `login.html` ("Members") | Email-link sign-in and member status | `login.js` |
+| `login.html` ("My account") | Google or email-link sign-in, member status, **Ask for access**, and for editors the **Members** section (approve requests, add and remove members) | `login.js` |
 | `privacy.html` | Privacy notice and community rules | — |
 | `404.html` | GitHub Pages' not-found page. It relies on `<base href="/phragwebsite/">` | — |
 | `docs/system-flow.html` | Diagrams of the whole system (for the team, not in the menu) | — |
@@ -83,7 +83,7 @@ The menu on every page is Project, Map, Neighborhood, Identify, Team, then an ac
 
 ### Database (`supabase/*.sql`)
 
-Run the files in this order: `schema` → `cms` → `members` → `community` → `herds` → `report-extras`. All of them are safe to re-run, but **after re-running `schema` or `cms`, run `members` again.** Those two files recreate permission rules that check only the old `experts` / `editors` tables, which overwrites the `is_expert()` / `is_editor()` rules from `members`. Until `members` is re-run, email-list experts can't review reports and email-list editors can't save edits.
+Run the files in this order: `schema` → `cms` → `members` → `community` → `herds` → `report-extras` → `access-requests`. All of them are safe to re-run, but **after re-running `schema` or `cms`, run `members` again.** Those two files recreate permission rules that check only the old `experts` / `editors` tables, which overwrites the `is_expert()` / `is_editor()` rules from `members`. Until `members` is re-run, email-list experts can't review reports and email-list editors can't save edits.
 
 | File | Contents |
 |---|---|
@@ -92,6 +92,7 @@ Run the files in this order: `schema` → `cms` → `members` → `community` �
 | `members.sql` | `member_emails` (an email and a role, `editor` or `expert`) and the `is_editor()` / `is_expert()` functions. New roles go here, but the functions still accept the old `editors` / `experts` tables, so removing someone means checking all three tables. |
 | `community.sql` | `posts`, `comments`, `flags`; `is_moderator()` (expert or editor); rate-limit triggers; the `public_posts` / `public_comments` views with an inline expert tag; the **private** `community-photos` bucket; and `photo_is_visible(path)`, so only visible posts' photos can be read |
 | `herds.sql` | `cow_herds`. Anyone can read it; editors and experts can add and delete herds. |
+| `access-requests.sql` | `access_requests` (no policies) and editor-checked RPCs: `request_access`, `my_access_requests`, `cancel_access_request`, `list_access_requests`, `count_access_requests`, `decide_access_request` (approve adds to `member_emails`), `list_members`, `add_member`, `remove_member` (refuses an editor's own editor row). Run after `members.sql`. |
 | `report-extras.sql` | `photo_path` and `contact` columns on `reports` (never in `public_reports`); the private `report-photos` bucket (JPEG, 5 MB); anyone can upload (capped at 60 per hour site-wide by `report_photo_quota_ok()`); only experts can read and delete. Run after `members.sql`. |
 
 A schema change needs a matching client change, a README note, and a note to re-run the SQL.
@@ -291,7 +292,7 @@ delete from public.reports where reporter = 'TEST DATA' and notes like 'TEST REP
 
 ## 11. Open items
 
-**Waiting on the team:** run `supabase/report-extras.sql` (photos and emails on reports), then file one test report with a photo and delete it again. Re-run `supabase/members.sql` in Supabase so experts can delete rejected reports. Until then the button says "Couldn't delete, try again". Then try it once as a real expert on a test report.
+**Waiting on the team:** run `supabase/access-requests.sql` so people can ask for access and editors can approve them on the website. To turn on **Continue with Google**, follow "Signing in with Google" in the README (needs a team Google account). Also run `supabase/report-extras.sql` (photos and emails on reports), then file one test report with a photo and delete it again. Re-run `supabase/members.sql` in Supabase so experts can delete rejected reports. Until then the button says "Couldn't delete, try again". Then try it once as a real expert on a test report.
 
 **Not confirmed as resolved:**
 - The user said a friend's map report didn't show up for them.

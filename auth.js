@@ -90,5 +90,109 @@
     return out;
   }
 
-  window.phrag = { cfg, demo, sb, getMember, photoUrls };
+  // Is "Continue with Google" switched on in Supabase (Authentication > Sign In / Providers)?
+  // Supabase's public settings say so, which lets the button appear by itself once an admin
+  // turns Google on, and stay hidden before that (or in demo mode, or if the check fails).
+  // Remembered for this tab so each page doesn't ask again.
+  const GOOGLE_CACHE = "phragGoogleOn";
+  let googleCheck = null;
+  function googleEnabled() {
+    if (demo) return Promise.resolve(false);
+    if (!googleCheck) googleCheck = (async () => {
+      try {
+        const saved = sessionStorage.getItem(GOOGLE_CACHE);
+        if (saved !== null) return saved === "1";
+      } catch (e) { /* storage blocked */ }
+      try {
+        const res = await fetch(cfg.supabaseUrl + "/auth/v1/settings", { headers: { apikey: cfg.supabaseKey } });
+        if (!res.ok) return false;
+        const on = !!((await res.json()).external || {}).google;
+        try { sessionStorage.setItem(GOOGLE_CACHE, on ? "1" : "0"); } catch (e) { /* storage blocked */ }
+        return on;
+      } catch (e) { return false; }
+    })();
+    return googleCheck;
+  }
+
+  // Leaves for Google's sign-in screen, which sends the person back to this same page.
+  // Returns an error message, or nothing (the page is already leaving).
+  async function signInWithGoogle() {
+    const { error } = await sb.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: location.origin + location.pathname },
+    });
+    if (error) { console.error(error); return "Couldn't open Google sign-in. Try the email link instead."; }
+  }
+
+  // Access requests and the member list (supabase/access-requests.sql), by function name.
+  // Resolves to { data, error, missing }: missing is true when that SQL file hasn't been run
+  // yet, so pages can hide these tools instead of showing an error. In demo mode the same
+  // calls work on lists kept in this browser.
+  async function access(fn, args) {
+    if (demo) return demoAccess(fn, args || {});
+    const { data, error } = await sb.rpc(fn, args || {});
+    const missing = !!error && (error.code === "PGRST202" || error.status === 404);
+    if (error && !missing) console.error(error);
+    return { data, error, missing };
+  }
+
+  const DEMO_REQ = "phragDemoRequests", DEMO_MEM = "phragDemoMembers";
+  const load = (k) => { try { return JSON.parse(localStorage.getItem(k) || "[]"); } catch (e) { return []; } };
+  const store = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+  function demoAccess(fn, a) {
+    let req = load(DEMO_REQ), mem = load(DEMO_MEM);
+    const ok = (data) => ({ data: data === undefined ? null : data, error: null, missing: false });
+    const now = new Date().toISOString();
+    switch (fn) {
+      case "my_access_requests": return ok([]); // the demo member already has both roles
+      case "list_access_requests": return ok(req);
+      case "count_access_requests": return ok(req.length);
+      case "list_members": return ok(mem.slice().sort((x, y) => (x.role + x.email).localeCompare(y.role + y.email)));
+      case "decide_access_request": {
+        const r = req.find((x) => x.user_id === a.p_user && x.role === a.p_role);
+        if (!r) return { data: null, error: { message: "That request is gone. Someone may have already handled it." }, missing: false };
+        store(DEMO_REQ, req.filter((x) => x !== r));
+        if (a.p_approve && !mem.some((m) => m.email === r.email && m.role === r.role)) {
+          mem.push({ email: r.email, role: r.role, note: "Approved on the website (demo)", added_at: now });
+          store(DEMO_MEM, mem);
+        }
+        return ok();
+      }
+      case "add_member": {
+        const email = String(a.p_email || "").trim().toLowerCase();
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { data: null, error: { message: "That doesn't look like an email address." }, missing: false };
+        if (!mem.some((m) => m.email === email && m.role === a.p_role)) mem.push({ email, role: a.p_role, note: "Added on the website (demo)", added_at: now });
+        store(DEMO_MEM, mem);
+        store(DEMO_REQ, req.filter((x) => !(x.email === email && x.role === a.p_role)));
+        return ok();
+      }
+      case "remove_member":
+        store(DEMO_MEM, mem.filter((m) => !(m.email === String(a.p_email).toLowerCase() && m.role === a.p_role)));
+        return ok();
+      default: return ok();
+    }
+  }
+
+  // The menu's account button: "Sign in", or "My account" plus, for editors, a number when
+  // people are waiting for access approval. The number links straight to the approvals.
+  async function labelAccount(link, member) {
+    if (!link) return;
+    const turn = (link.phragLabelTurn = (link.phragLabelTurn || 0) + 1); // only the latest call adds a number
+    link.textContent = member ? "My account" : "Sign in";
+    link.setAttribute("href", "login.html");
+    if (!member || !member.isEditor) return;
+    const { data } = await access("count_access_requests");
+    const n = Number(data) || 0;
+    if (!n || turn !== link.phragLabelTurn) return;
+    const badge = document.createElement("span");
+    badge.className = "nav-count";
+    badge.textContent = n;
+    const hidden = document.createElement("span");
+    hidden.className = "visually-hidden";
+    hidden.textContent = n === 1 ? " (1 access request waiting)" : ` (${n} access requests waiting)`;
+    link.append(" ", badge, hidden);
+    link.setAttribute("href", "login.html#manage-members");
+  }
+
+  window.phrag = { cfg, demo, sb, getMember, photoUrls, googleEnabled, signInWithGoogle, access, labelAccount };
 })();

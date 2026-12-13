@@ -10,12 +10,13 @@ Website and Utah tracking map for our FIRST LEGO League innovation project on in
 - `404.html` - the "page not found" page. Its `<base href="/phragwebsite/">` line must change if the site moves to another address. It loads no database code; its account button says **My account** when the browser has a saved sign-in
 - `social-preview.png` - the picture shown when a link is shared. It is a fixed drawing, so its map dots don't update with the data. The `og:` tags near the top of each public page point to it and use the live address, and so do the `canonical` links. Change both if the site moves
 - `identify.html` – guide to telling invasive from native Phragmites
-- `login.html`, `login.js` – member sign-in (email link)
-- `signin-bar.js` – the **Sign in** button at the end of the menu and the one-line email form it opens (hidden until clicked). It has a **Team or expert sign-in** link to the Members page. Other sign-in links marked `data-signin` (Neighborhood's "Sign in to share or comment" and "Sign in to comment") open the same form instead of leaving the page. For signed-in visitors the button reads **My account** and opens the Members page
+- `login.html`, `login.js` – sign-in (Google or email link), the **Ask for access** form, and for editors the **Members** section that approves requests and manages the member list
+- `signin-bar.js` – the **Sign in** button at the end of the menu and the one-line email form it opens (hidden until clicked), with **Continue with Google** once Google is switched on in Supabase. It has a **Team or expert sign-in** link to the Members page. Other sign-in links marked `data-signin` (Neighborhood's "Sign in to share or comment" and "Sign in to comment") open the same form instead of leaving the page. For signed-in visitors the button reads **My account** and opens the Members page
 - `translate.js` – the language picker in the menu, which translates the whole site with Google Translate (see **Languages** below)
 - `auth.js` – shared sign-in code; `cms.js` – lets members edit text and photos on the page
 - `supabase/cms.sql` – tables and rules for editable content and photos
 - `supabase/members.sql` – approved-email list for editors and experts
+- `supabase/access-requests.sql` – lets people ask for access and editors approve them and manage members from the website (run it after `members.sql`)
 - `community.html`, `community.js`, `community.css` – Neighborhood photo feed with comments and expert tags
 - `supabase/community.sql` – tables, privacy rules and photo storage for the Neighborhood feed
 - `supabase/herds.sql` – the cow herds table for the map (run it after `members.sql`)
@@ -53,11 +54,12 @@ In PowerShell, any static server works; VS Code's "Live Server" extension is the
 GitHub Pages only serves static files, so community reports are stored in Supabase (free tier).
 
 1. Make a project at supabase.com.
-2. **SQL Editor**: paste and run `supabase/schema.sql`, then run `supabase/cms.sql` as a second query, then `supabase/members.sql` as a third, then `supabase/community.sql` as a fourth, then `supabase/herds.sql` as a fifth (cow herds on the map), then `supabase/report-extras.sql` as a sixth (photos and emails on reports). After updating the site, re-run `schema.sql` (report spam limit), then `members.sql`, then `community.sql` (private photo storage) once; they are safe to re-run.
+2. **SQL Editor**: paste and run `supabase/schema.sql`, then run `supabase/cms.sql` as a second query, then `supabase/members.sql` as a third, then `supabase/community.sql` as a fourth, then `supabase/herds.sql` as a fifth (cow herds on the map), then `supabase/report-extras.sql` as a sixth (photos and emails on reports), then `supabase/access-requests.sql` as a seventh (access requests and the Members section). After updating the site, re-run `schema.sql` (report spam limit), then `members.sql`, then `community.sql` (private photo storage) once; they are safe to re-run.
 
    **Whenever you re-run `schema.sql` or `cms.sql`, run `members.sql` again afterwards.** Those two scripts reset some permission rules to the old user-ID tables, so people who are experts or editors only through the email list lose the ability to review reports or save edits until `members.sql` restores them.
 3. **Project Settings > API**: copy the Project URL and the `anon` public key into `config.js`.
 4. **Authentication > URL Configuration**: set Site URL to your GitHub Pages address.
+   Optional: switch on **Continue with Google** (see "Signing in with Google" below).
 5. Add members (see "Members and editing" below).
 6. Commit and push `config.js`. The anon key is meant to be public; the rules in `schema.sql` protect the data.
 
@@ -173,19 +175,38 @@ The same two scripts also run automatically every week (see "Automatic jobs"), s
 
 ## Members and editing
 
-Members sign in at `login.html` with an email link. There are two roles:
+Anyone can make an account: they sign in at `login.html` (or the **Sign in** button in the menu) with Google or with an email link, and the first sign-in creates the account. That alone lets them post and comment in Neighborhood. Two roles give more:
 
-- **Editors** can change website text and photos without touching code.
+- **Editors** can change website text and photos without touching code, and approve new members.
 - **Experts** can verify or reject map reports.
 
-**Adding a member** (an admin does this, about 30 seconds per person):
-1. In Supabase open **Table Editor > `member_emails`** and click **Insert row**.
-2. Type the person's **email** and pick a **role** (`editor` or `expert`). Save. Use two rows if someone needs both roles.
-3. Tell them to sign in at the Members page with that same email. They get the role as soon as they sign in. No user ID copying needed.
+**How someone gets a role (no dashboard needed):**
+1. They sign in, then on **My account** they pick **On the team** or **An expert**, write who they are (for example "Dr. Lee, USU Extension"), and press **Send request**.
+2. Every editor sees a number on their **My account** button in the menu (for example **My account 2**) whenever someone is waiting. It links to the **Members** section of their My account page.
+3. The editor reads the note and presses **Approve** or **Decline**. Approving adds the person's email to `member_emails`; they get the role on their next page load.
 
-Emails can be typed in any capitalization. The sign-in link proves the person owns the address, so only that email can use the role.
+Only check the note: anyone can sign up and ask, so approve only people you know. The email shown is the one they actually signed in with (the database takes it from the sign-in, not from anything they typed).
 
-**Removing a member:** delete their row from `member_emails`. If they were ever added to the older `editors` or `experts` tables (by user ID), delete them there too, because those still grant the role. They lose it on their next page load.
+**Adding someone ahead of time:** in **Members > Add someone**, type their email and pick a role. They get it whenever they first sign in with that email, so you don't need to know when that will be. The same section lists **Current members** with a **Remove** button (an editor can't remove their own editor role, so the team can't lock itself out; another editor can). A role counts from the person's next page load.
+
+**From the Supabase dashboard** (still works, and is how the very first editor is added): **Table Editor > `member_emails` > Insert row**, type the email, pick `editor` or `expert`, Save. Use two rows if someone needs both roles. Emails can be typed in any capitalization. If someone was ever added to the older `editors` or `experts` tables (by user ID), those still grant the role, so check them too when removing someone.
+
+**Setup:** run `supabase/access-requests.sql` once (after `members.sql`). Until then the request form and the Members section stay hidden, and roles can only be added from the dashboard. Demo mode keeps the request list and member list in the browser (`phragDemoRequests`, `phragDemoMembers`).
+
+### Signing in with Google
+
+The **Continue with Google** button appears on the sign-in page and in the menu's sign-in panel by itself once Google is switched on in Supabase; until then only the email link shows. It needs a Google account for the team (a coach's or a team account, not a student's) and about 15 minutes:
+
+1. Go to **console.cloud.google.com**, create a project (e.g. "Phragmites website").
+2. **APIs & Services > OAuth consent screen**: choose **External**, enter the app name ("Phragmites Project"), a support email and the website address, and save. Leave scopes as they are (email and profile). Then **Publish app**, so people outside the team can sign in.
+3. **APIs & Services > Credentials > Create credentials > OAuth client ID**, type **Web application**.
+   - **Authorized JavaScript origins:** `https://b4fll.github.io`
+   - **Authorized redirect URIs:** `https://<your-project>.supabase.co/auth/v1/callback` (Supabase shows this exact address on its Google provider page).
+4. Copy the **Client ID** and **Client secret**.
+5. In Supabase: **Authentication > Sign In / Providers > Google**: switch it on, paste both, Save.
+6. Check **Authentication > URL Configuration > Redirect URLs** includes the site's pages (e.g. `https://b4fll.github.io/phragwebsite/**`), as for email links.
+
+If the site moves to a new address, update the JavaScript origin in step 3 and the redirect URLs in step 6. School Google accounts sometimes block signing in to outside sites; those people can use the email link instead. Someone who used the email link and later uses Google with the same address gets the same account.
 
 **Editing the site:** sign in, open any page, and press **Edit page** in the bar at the bottom. Click any dashed text to type; click a photo box to upload a photo; press **Save changes**. Changes go live for everyone right away, with no GitHub push.
 

@@ -236,8 +236,10 @@
         <summary>Share and download</summary>
         <button id="copy-link" class="link-btn" type="button">Copy link to this view</button><br>
         <button id="dl-csv" class="link-btn" type="button">Download shown records (CSV)</button><br>
-        <button id="dl-geojson" class="link-btn" type="button">Download shown records (GeoJSON)</button>
-        <p class="small">Downloads follow the checkboxes above. Records come from iNaturalist and GBIF (licensed per record; credit them if you reuse the data). Community report locations are rounded to about 1 km.</p>
+        <button id="dl-geojson" class="link-btn" type="button">Download shown records (GeoJSON)</button><br>
+        <button id="dl-kml" class="link-btn" type="button">Download shown records (KML, for Google Earth)</button><br>
+        <button id="dl-shp" class="link-btn" type="button">Download shown records (Shapefile, for ArcGIS or QGIS)</button>
+        <p class="small">Downloads follow the checkboxes above. Each includes acres, the last check and any treatments. Records come from iNaturalist and GBIF (licensed per record; credit them if you reuse the data). Community report locations are rounded to about 1 km.</p>
       </details>
 
       <!-- Only shown to signed-in experts (sign in on the Members page). -->
@@ -292,6 +294,7 @@
   <script src="script.js"></script>
   <script src="translate.js"></script>
   <script src="signin-bar.js"></script>
+  <script src="map-export.js"></script>
   <script src="map.js"></script>
 </body>
 </html>

@@ -471,6 +471,36 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
+  // Every verified report in Darwin Core (https://dwc.tdwg.org/terms/), the column set GBIF and many
+  // invasive-species databases read. Exact locations, but never reporters' names or emails.
+  const DWC = ["occurrenceID", "basisOfRecord", "scientificName", "taxonRank", "eventDate", "decimalLatitude", "decimalLongitude",
+    "geodeticDatum", "countryCode", "stateProvince", "identificationVerificationStatus", "identificationRemarks",
+    "occurrenceRemarks", "organismQuantity", "organismQuantityType", "recordedBy", "institutionCode", "datasetName", "modified"];
+  const DWC_NAME = { invasive: ["Phragmites australis subsp. australis", "subspecies"], native: ["Phragmites australis subsp. americanus", "subspecies"], unsure: ["Phragmites australis", "species"] };
+  function exportDarwinCore() {
+    const list = reports.filter((r) => r.status === "verified");
+    if (!list.length) { toast("There are no verified reports to share yet."); return; }
+    if (!confirm(`Download ${list.length} verified report${list.length === 1 ? "" : "s"} in Darwin Core?\n\nThe file has exact locations (no names or emails). Share it only with agencies that need them.`)) return;
+    const rows = list.map((r) => {
+      const [name, rank] = DWC_NAME[r.id_guess] || DWC_NAME.unsure;
+      return {
+        occurrenceID: `phragmites-project-utah:report:${r.id}`, basisOfRecord: "HumanObservation", scientificName: name, taxonRank: rank,
+        eventDate: r.observed_on, decimalLatitude: (+r.lat).toFixed(6), decimalLongitude: (+r.lng).toFixed(6), geodeticDatum: "WGS84",
+        countryCode: "US", stateProvince: "Utah", identificationVerificationStatus: "verified by expert",
+        identificationRemarks: r.expert_note || "", occurrenceRemarks: [`Patch size: ${SIZES[r.patch_size] || r.patch_size}`, r.notes].filter(Boolean).join(". "),
+        organismQuantity: r.area_acres || "", organismQuantityType: r.area_acres ? "acres" : "",
+        recordedBy: "Phragmites Project community reporter", institutionCode: "Phragmites Project (Utah)",
+        datasetName: "Phragmites Project community reports", modified: (r.created_at || "").slice(0, 10),
+      };
+    });
+    const blob = new Blob([csv.build(DWC, rows)], { type: "text/csv;charset=utf-8" });
+    const a = el("a", { href: URL.createObjectURL(blob), download: `phragmites-verified-darwin-core-${new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)}.csv` });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
   let pendingImport = [];
   async function previewImport(file) {
     if (!file) return;
@@ -577,6 +607,7 @@
   }
   $("refresh-btn").addEventListener("click", async () => { await refresh(); toast("Up to date."); });
   $("export-btn").addEventListener("click", exportSheet);
+  $("dwc-btn").addEventListener("click", exportDarwinCore);
   $("import-btn").addEventListener("click", () => $("import-file").click());
   $("import-file").addEventListener("change", async (e) => {
     const file = e.target.files[0];

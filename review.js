@@ -217,7 +217,7 @@
     const facts = $("detail-facts");
     facts.textContent = "";
     const fact = (label, ...value) => facts.append(el("dt", {}, label), el("dd", {}, ...value));
-    fact("Patch size", SIZES[r.patch_size] || r.patch_size);
+    fact("Patch size", (SIZES[r.patch_size] || r.patch_size) + (r.area_acres ? ` · about ${Number(r.area_acres).toLocaleString(undefined, { maximumFractionDigits: 2 })} acre${Number(r.area_acres) === 1 ? "" : "s"}` : ""));
     fact("Notes", r.notes || "None");
     fact("Reported by", r.reporter || "No name given");
     // Email given by the reporter (only experts can read it). Opens a ready-to-send email.

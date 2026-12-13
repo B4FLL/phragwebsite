@@ -89,6 +89,10 @@
               <option value="large">Large stand: bigger than a classroom (over 100 m²)</option>
             </select>
           </label>
+          <label>About how many acres? (optional)
+            <input type="number" name="area_acres" min="0.01" max="100000" step="any" inputmode="decimal">
+          </label>
+          <p class="small">A football field is a little over 1 acre. Leave it blank if you're not sure.</p>
           <label>Notes (habitat, color, anything unusual)
             <textarea name="notes" rows="3" maxlength="1000"></textarea>
           </label>
@@ -113,6 +117,63 @@
         </form>
       </section>
 
+      <!-- Opened from a dot's "Add a check" or "Log a treatment" (map.js). Needs supabase/site-history.sql. -->
+      <section id="site-update" hidden>
+        <h2 class="sub">Update this site</h2>
+        <p id="site-update-what" class="small"></p>
+        <form id="site-form">
+          <fieldset class="kind-choice">
+            <legend>What are you adding?</legend>
+            <label><input type="radio" name="kind" value="check" checked> A check: I looked at this spot</label>
+            <label><input type="radio" name="kind" value="treatment"> A treatment: it was sprayed, mowed, grazed or burned</label>
+          </fieldset>
+          <label>Date
+            <input type="date" name="happened_on" required>
+          </label>
+          <div data-for="check">
+            <label>What did you find?
+              <select name="condition">
+                <option value="still_there">Still there</option>
+                <option value="bigger">Bigger than before</option>
+                <option value="smaller">Smaller than before</option>
+                <option value="gone">Gone: no Phragmites found</option>
+              </select>
+            </label>
+          </div>
+          <div data-for="treatment" hidden>
+            <label>Method
+              <select name="method">
+                <option value="herbicide">Herbicide</option>
+                <option value="mowing">Mowing or cutting</option>
+                <option value="grazing">Grazing</option>
+                <option value="burning">Burning</option>
+                <option value="other">Other</option>
+              </select>
+            </label>
+            <label>Who did it? (optional)
+              <input type="text" name="done_by" maxlength="120" placeholder="e.g. Utah County weed crew">
+            </label>
+            <p class="small">An organization or crew, not a student's name.</p>
+            <label>Did it work?
+              <select name="outcome">
+                <option value="not_checked">Not checked yet</option>
+                <option value="worked">It worked</option>
+                <option value="partly">Partly worked</option>
+                <option value="did_not_work">Didn't work</option>
+              </select>
+            </label>
+            <p id="site-signin-note" class="notice" hidden>Treatments need a sign-in, so the team knows who logged them. <a href="login.html" data-signin>Sign in</a>, then try again.</p>
+          </div>
+          <label>Notes (optional)
+            <textarea name="notes" rows="2" maxlength="500"></textarea>
+          </label>
+          <p class="small">Everything here is public. Don't cut, pull or spray Phragmites yourself; checks are for looking only.</p>
+          <button class="button small-btn" type="submit">Save</button>
+          <button class="link-btn" type="button" id="site-cancel">Cancel</button>
+          <p id="site-msg" class="small" role="status"></p>
+        </form>
+      </section>
+
       <section>
         <details class="filter-fold">
         <summary>Filter what's on the map</summary>
@@ -125,9 +186,10 @@
         <label class="filter"><input type="checkbox" id="show-herds" checked> <span class="dot herd"></span> <span>Cow herds</span></label>
         <label class="filter"><input type="checkbox" id="show-range" checked> <span class="ring"></span> <span>Grazing range (2 km around each herd)</span></label>
         <label class="filter"><input type="checkbox" id="show-old" checked> <span>Include records older than 5 years (shown faded)</span></label>
+        <label class="filter"><input type="checkbox" id="show-gone" checked> <span>Include sites whose last check found none (shown hollow)</span></label>
         <p id="filters-empty" class="filters-empty" role="status" hidden>All four kinds of record are unticked, so no Phragmites records are shown. Tick one above.</p>
         </details>
-        <p class="small">Small dots are public records from <a href="https://www.inaturalist.org" target="_blank" rel="noopener">iNaturalist</a> and <a href="https://www.gbif.org" target="_blank" rel="noopener">GBIF</a> (museums, herbaria). Large dots are reports from this site; a solid outline means an expert verified it.</p>
+        <p class="small">Small dots are public records from <a href="https://www.inaturalist.org" target="_blank" rel="noopener">iNaturalist</a> and <a href="https://www.gbif.org" target="_blank" rel="noopener">GBIF</a> (museums, herbaria). Large dots are reports from this site; a solid outline means an expert verified it. Click any dot to see its history, add a check ("still there", "gone"), or log a treatment.</p>
         <p class="small"><a href="privacy.html">Privacy &amp; community rules</a></p>
         <details class="disclaimer"><summary><strong>How old is this data?</strong></summary> Sightings can be years old. Phragmites may have spread, died back, or been treated since, and some sites were surveyed only once (for example a batch of records from 2009). Treat faded dots as leads to re-check, not current conditions. Not every patch is recorded, and no dot here is a confirmed location of invasive Phragmites unless an expert verified it.</details>
       </section>

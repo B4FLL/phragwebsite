@@ -46,11 +46,15 @@ drop policy if exists "experts see own row" on public.experts;
 create policy "experts see own row" on public.experts
   for select to authenticated using (user_id = auth.uid());
 
+-- Optional size in acres (its limits are set in site-history.sql). Here too so the view below
+-- can list it, and so re-running this file doesn't try to drop it from the view.
+alter table public.reports add column if not exists area_acres numeric;
+
 -- Public map reads this view: coordinates rounded to 2 decimals (~1 km) to
 -- protect private land, and rejected reports are hidden.
 create or replace view public.public_reports as
   select id, round(lat::numeric, 2)::float8 as lat, round(lng::numeric, 2)::float8 as lng,
-         observed_on, id_guess, patch_size, notes, status, expert_note, created_at
+         observed_on, id_guess, patch_size, notes, status, expert_note, created_at, area_acres
   from public.reports
   where status <> 'rejected';
 

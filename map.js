@@ -22,6 +22,9 @@ const COLORS = { invasive: "#c0392b", native: "#2a6fb0", unspecified: "#8a8a80",
 const LABELS = { invasive: "Invasive Phragmites", native: "Native Phragmites", unsure: "Not sure", unspecified: "Not identified to subspecies" };
 const SIZES = { single: "A few stems", small: "Under 10 m²", medium: "10–100 m²", large: "Over 100 m²" };
 const $ = (id) => document.getElementById(id);
+let me = null; // the signed-in member (from getMember), once known; null for visitors
+// "Dec 7, 2026" from "2026-12-07", read as a local day (not UTC midnight, which is the day before in Utah).
+const fmtDay = (ymd) => { const [y, m, d] = String(ymd).split("-").map(Number); return y && m && d ? new Date(y, m - 1, d).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : ymd; };
 
 // ---------- Data access ----------
 const DEMO_KEY = "phragReports";
@@ -40,25 +43,29 @@ const store = {
     if (error) throw error;
     return data;
   },
-  // Returns true if everything was saved, false if the photo/email had to be left out because the
-  // database doesn't have those columns yet (supabase/report-extras.sql not run).
+  // Returns the optional details that had to be left out because the database doesn't have their
+  // columns yet (photo_path and contact need supabase/report-extras.sql, area_acres needs
+  // supabase/site-history.sql). An empty list means everything was saved.
   async submit(r) {
     if (demo) {
       const all = JSON.parse(localStorage.getItem(DEMO_KEY) || "[]");
       all.push({ ...r, id: "demo-" + Date.now(), status: "unverified", created_at: new Date().toISOString() });
       localStorage.setItem(DEMO_KEY, JSON.stringify(all));
-      return true;
+      return [];
     }
-    const { error } = await sb.from("reports").insert(r);
-    if (!error) return true;
-    const extras = "photo_path" in r || "contact" in r;
-    if (extras && (error.code === "PGRST204" || /photo_path|contact/.test(error.message || ""))) {
-      const { photo_path, contact, ...plain } = r;
-      const retry = await sb.from("reports").insert(plain);
-      if (retry.error) throw retry.error;
-      return false;
+    // Grouped by the SQL file that adds them, since those columns arrive together.
+    const GROUPS = [["photo_path", "contact"], ["area_acres"]];
+    const row = { ...r }, dropped = [];
+    for (;;) {
+      const { error } = await sb.from("reports").insert(row);
+      if (!error) return dropped;
+      const msg = (error && error.message) || "";
+      const left = GROUPS.filter((g) => g.some((k) => k in row));
+      if (!left.length || !(error.code === "PGRST204" || left.flat().some((k) => msg.includes(k)))) throw error;
+      // Leave out the group whose column the database named, or every optional one if it named none.
+      const named = left.filter((g) => g.some((k) => msg.includes(`'${k}'`)));
+      for (const k of (named.length ? named : left).flat()) if (k in row) { delete row[k]; dropped.push(k); }
     }
-    throw error;
   },
   // Saves a report photo (already re-drawn as a JPEG) and returns its path. Demo mode keeps it in
   // this browser as a data address instead.
@@ -145,6 +152,54 @@ const herdStore = {
     }
     const { error } = await sb.from("cow_herds").delete().eq("id", id);
     if (error) throw error;
+  },
+};
+
+// Site history: dated checks ("still there", "gone"...) and treatments on any dot
+// (supabase/site-history.sql). A site is the dot's id: "inat-…", "gbif-…" or "report-<id>".
+// Demo mode keeps them in this browser. list() returns null when the SQL hasn't been run yet,
+// so the map simply has no history then.
+const EVENT_KEY = "phragSiteEvents";
+const readDemoEvents = () => JSON.parse(localStorage.getItem(EVENT_KEY) || "[]");
+const eventStore = {
+  async list() {
+    if (demo) return readDemoEvents();
+    const { data, error } = await sb.from("public_site_events").select("*");
+    if (error) {
+      if (["42P01", "PGRST205"].includes(error.code) || error.status === 404) return null;
+      throw error;
+    }
+    return data;
+  },
+  async add(ev) {
+    if (demo) {
+      const all = readDemoEvents();
+      all.push({ ...ev, id: "demo-ev-" + Date.now(), created_at: new Date().toISOString(), by_expert: !!(me && me.isExpert), is_mine: !!me });
+      localStorage.setItem(EVENT_KEY, JSON.stringify(all));
+      return;
+    }
+    const { error } = await sb.from("site_events").insert(ev);
+    if (error) throw error;
+  },
+  async setOutcome(id, outcome) {
+    if (demo) {
+      const all = readDemoEvents();
+      const ev = all.find((x) => x.id === id);
+      if (ev) ev.outcome = outcome;
+      localStorage.setItem(EVENT_KEY, JSON.stringify(all));
+      return;
+    }
+    const { error } = await sb.rpc("set_treatment_outcome", { p_id: id, p_outcome: outcome });
+    if (error) throw error;
+  },
+  async remove(id) {
+    if (demo) {
+      localStorage.setItem(EVENT_KEY, JSON.stringify(readDemoEvents().filter((x) => x.id !== id)));
+      return;
+    }
+    const { data, error } = await sb.from("site_events").delete().eq("id", id).select("id");
+    if (error) throw error;
+    if (!data || !data.length) throw new Error("not deleted");
   },
 };
 
@@ -348,8 +403,8 @@ let markers = [];
 function visibleMarkers() {
   const on = {};
   document.querySelectorAll("[data-layer]").forEach((box) => (on[box.dataset.layer] = box.checked));
-  const showOld = $("show-old").checked;
-  return markers.filter(({ cat, old }) => on[cat] && (showOld || !old));
+  const showOld = $("show-old").checked, showGone = $("show-gone").checked;
+  return markers.filter(({ cat, old, gone }) => on[cat] && (showOld || !old) && (showGone || !gone));
 }
 function applyFilters() {
   shown.clearLayers();
@@ -358,7 +413,7 @@ function applyFilters() {
 
 // Remember the checkboxes between visits (this browser only).
 const FILTER_KEY = "phragFilters";
-const filterBoxes = () => document.querySelectorAll("[data-layer], #show-old, #show-photos, #show-herds, #show-range");
+const filterBoxes = () => document.querySelectorAll("[data-layer], #show-old, #show-gone, #show-photos, #show-herds, #show-range");
 function saveFilters() {
   try {
     const o = {};
@@ -388,12 +443,126 @@ function gbifCategory(taxon) {
   return "unspecified";
 }
 
+// ---------- Site history (checks and treatments) ----------
+// Loaded once per load(): site id -> its entries, newest first. null when supabase/site-history.sql
+// hasn't been run (or the list couldn't load), and then the dots show no history at all.
+let siteEvents = null;
+const CONDITIONS = { still_there: "Still there", bigger: "Bigger than before", smaller: "Smaller than before", gone: "Gone (none found)" };
+const METHODS = { herbicide: "Herbicide", mowing: "Mowing or cutting", grazing: "Grazing", burning: "Burning", other: "Other" };
+const OUTCOMES = { not_checked: "Not checked yet", worked: "It worked", partly: "Partly worked", did_not_work: "Didn't work" };
+const byNewest = (a, b) => String(b.happened_on).localeCompare(String(a.happened_on)) || String(b.created_at).localeCompare(String(a.created_at));
+
+function groupEvents(list) {
+  const bySite = new Map();
+  for (const e of list) { if (!bySite.has(e.site)) bySite.set(e.site, []); bySite.get(e.site).push(e); }
+  for (const l of bySite.values()) l.sort(byNewest);
+  return bySite;
+}
+
+// What the history says about a site: the latest check, the treatments, whether the last check found
+// it gone, and whether a recent check (within OLD_YEARS) found it still there, so an old record
+// that someone has re-checked is no longer drawn faded.
+function siteState(site) {
+  const list = (siteEvents && siteEvents.get(site)) || [];
+  const lastCheck = list.find((e) => e.kind === "check") || null;
+  return {
+    list, lastCheck,
+    treatments: list.filter((e) => e.kind === "treatment"),
+    gone: !!lastCheck && lastCheck.condition === "gone",
+    recent: !!lastCheck && lastCheck.condition !== "gone" && !isOld(lastCheck.happened_on),
+  };
+}
+const treatmentText = (t) => `${METHODS[t.method] || t.method}${t.done_by ? " by " + t.done_by : ""}`;
+// Extra download columns.
+const historyFields = (st) => ({
+  last_checked: st.lastCheck ? st.lastCheck.happened_on : "",
+  last_condition: st.lastCheck ? st.lastCheck.condition : "",
+  treatments: st.treatments.map((t) => `${t.happened_on} ${treatmentText(t)} (${(OUTCOMES[t.outcome] || t.outcome).toLowerCase()})`).join("; "),
+});
+
+// The dot for a site. Hollow when the last check found none; an outer black ring when it has been treated.
+function siteMarker(latlng, style, st) {
+  const dot = L.circleMarker(latlng, st.gone ? { ...style, fillOpacity: 0, color: style.fillColor, weight: 2.5, dashArray: null } : style);
+  if (!st.treatments.length) return dot;
+  const ring = L.circleMarker(latlng, { radius: style.radius + 4, color: "#111", weight: 2, fill: false, interactive: false });
+  const group = L.featureGroup([ring, dot]);
+  group.getLatLng = () => dot.getLatLng();
+  return group;
+}
+
+// "Last check" line near the top of a popup, and the full history at the bottom, redrawn each time
+// the popup opens so it shows the latest entries and the right buttons for whoever is signed in.
+function addHistory(m, el, site, what) {
+  if (!siteEvents) return;
+  const st = siteState(site);
+  if (st.lastCheck) row(el, "Last check", `${CONDITIONS[st.lastCheck.condition]} (${fmtDay(st.lastCheck.happened_on)})`);
+  const box = document.createElement("div");
+  box.className = "site-history";
+  el.appendChild(box);
+  m.on("popupopen", () => fillHistory(box, site, what));
+}
+
+const canChange = (e) => !!(e.is_mine || (me && (me.isExpert || me.isEditor)));
+function fillHistory(box, site, what) {
+  const { list } = siteState(site);
+  const mk = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
+  box.replaceChildren(mk("h5", "", "Site history"));
+  if (!list.length) box.append(mk("p", "small", "No checks or treatments logged yet."));
+  const ul = mk("ul", "history-list");
+  for (const e of list) {
+    const li = mk("li");
+    li.append(mk("strong", "", fmtDay(e.happened_on)), " · ",
+      e.kind === "check" ? `Checked: ${CONDITIONS[e.condition] || e.condition}` : `Treated: ${treatmentText(e)}`);
+    if (e.by_expert) li.append(" ", mk("span", "history-expert", "✓ Expert"));
+    if (e.kind === "treatment") {
+      const follow = mk("div", "history-follow");
+      if (canChange(e)) {
+        const label = mk("label", "", "Did it work? ");
+        const sel = document.createElement("select");
+        for (const [v, t] of Object.entries(OUTCOMES)) sel.append(new Option(t, v, false, v === e.outcome));
+        sel.addEventListener("change", async () => {
+          sel.disabled = true;
+          try { await eventStore.setOutcome(e.id, sel.value); e.outcome = sel.value; }
+          catch (err) { console.error(err); sel.value = e.outcome; showHint("Couldn't save the follow-up. Try again."); }
+          finally { sel.disabled = false; }
+        });
+        label.append(sel);
+        follow.append(label);
+      } else follow.textContent = `Did it work? ${OUTCOMES[e.outcome] || e.outcome}`;
+      li.append(follow);
+    }
+    if (e.notes) li.append(mk("div", "history-note", e.notes));
+    if (canChange(e)) {
+      const del = mk("button", "link-btn history-delete", "Delete");
+      del.type = "button";
+      del.addEventListener("click", async () => {
+        if (!confirm("Delete this entry from the site's history?")) return;
+        try { await eventStore.remove(e.id); map.closePopup(); load(); }
+        catch (err) { console.error(err); showHint("Couldn't delete it. Try again."); }
+      });
+      li.append(" ", del);
+    }
+    ul.append(li);
+  }
+  if (list.length) box.append(ul);
+  const actions = mk("p", "history-actions");
+  for (const [kind, text] of [["check", "Add a check"], ["treatment", "Log a treatment"]]) {
+    const b = mk("button", "link-btn", text);
+    b.type = "button";
+    b.addEventListener("click", () => openSiteForm(site, what, kind));
+    actions.append(b, kind === "check" ? " · " : "");
+  }
+  box.append(actions);
+}
+
 function addPublicRecord(r, source) {
   const cat = gbifCategory(r.taxon);
-  const old = isOld(r.date);
-  const m = L.circleMarker([r.lat, r.lng], {
+  const site = String(r.id || "");
+  const st = siteState(site);
+  const old = isOld(r.date) && !st.recent;
+  const m = siteMarker([r.lat, r.lng], {
     radius: 5, color: "#fff", weight: 1, fillColor: COLORS[cat], fillOpacity: old ? 0.3 : 0.85,
-  });
+  }, st);
   const el = document.createElement("div");
   el.className = "popup";
   const h = document.createElement("h4");
@@ -411,10 +580,12 @@ function addPublicRecord(r, source) {
   const a = document.createElement("a");
   a.href = r.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = `View on ${source}`;
   el.append(a, document.createTextNode(" · "), googleLink(r.lat, r.lng));
+  if (/^(inat|gbif)-\d+$/.test(site)) addHistory(m, el, site, `${LABELS[cat]}: ${source} record from ${r.date || "an unknown date"}`);
   m.bindPopup(el);
-  markers.push({ m, cat, old, rec: {
+  markers.push({ m, cat, old, gone: st.gone, site, rec: {
     source, category: cat, taxon: r.taxon || "", date: r.date || "", lat: r.lat, lng: r.lng, status: "",
     dataset: r.dataset || "", license: r.license || "", url: r.url || "", credit: source === "GBIF" ? "GBIF.org" : "iNaturalist",
+    acres: "", ...historyFields(st),
   } });
 }
 
@@ -425,27 +596,34 @@ function googleLink(lat, lng) {
   return a;
 }
 
+// "2.5 acres", "1 acre", "0.25 acres"
+const acresText = (n) => { const v = Number(n); return `${v.toLocaleString(undefined, { maximumFractionDigits: 2 })} acre${v === 1 ? "" : "s"}`; };
+
 function addReport(r) {
   const cat = r.id_guess === "invasive" ? "invasive" : r.id_guess === "native" ? "native" : "unsure";
   const verified = r.status === "verified";
-  const m = L.circleMarker([r.lat, r.lng], {
+  const site = "report-" + r.id;
+  const st = siteState(site);
+  const m = siteMarker([r.lat, r.lng], {
     radius: 9, weight: 3, color: verified ? "#1f3d2b" : "#fff", dashArray: verified ? null : "3 3",
     fillColor: COLORS[cat], fillOpacity: 0.9,
-  });
+  }, st);
   const el = document.createElement("div");
   el.className = "popup";
   const h = document.createElement("h4");
   h.textContent = (verified ? "Verified: " : "Unverified: ") + LABELS[cat];
   el.appendChild(h);
   row(el, "Date", r.observed_on);
-  row(el, "Size", SIZES[r.patch_size] || r.patch_size);
+  row(el, "Size", (SIZES[r.patch_size] || r.patch_size) + (r.area_acres ? ` · about ${acresText(r.area_acres)}` : ""));
   if (r.notes) row(el, "Notes", r.notes);
   if (r.expert_note) row(el, "Expert note", r.expert_note);
   el.appendChild(googleLink(r.lat, r.lng));
+  addHistory(m, el, site, `Community report (${LABELS[cat]}), seen ${fmtDay(r.observed_on)}`);
   m.bindPopup(el);
-  markers.push({ m, cat, old: false, rec: {
+  markers.push({ m, cat, old: false, gone: st.gone, site, rec: {
     source: "Community report", category: cat, taxon: "", date: r.observed_on, lat: r.lat, lng: r.lng, status: r.status,
     dataset: "Phragmites Project community reports (Utah; locations rounded to about 1 km)", license: "", url: "", credit: "Phragmites Project",
+    acres: r.area_acres ?? "", ...historyFields(st),
   } });
 }
 
@@ -514,7 +692,13 @@ async function load() {
   const stale = () => run !== loadRun;
   markers = [];
   const loaded = [], failed = [];
-  let publicCount = 0, reportCount = 0, reportsFailed = false;
+  let publicCount = 0, reportCount = 0, reportsFailed = false, eventCount = 0;
+  try {
+    const events = await eventStore.list();
+    if (stale()) return;
+    siteEvents = events ? groupEvents(events) : null;
+    eventCount = events ? events.length : 0;
+  } catch (e) { console.error(e); siteEvents = null; }
   for (const s of SOURCES) {
     try {
       const data = await loadRecords(s);
@@ -542,7 +726,7 @@ async function load() {
   applyFilters();
   const herdCount = await refreshHerds(); // after the records load, so each herd can count the Phragmites near it
   if (stale()) return;
-  statsParts = { publicCount, loaded, failed, reportsFailed, reportCount, photoCount };
+  statsParts = { publicCount, loaded, failed, reportsFailed, reportCount, photoCount, eventCount };
   renderStats(herdCount);
 }
 
@@ -550,17 +734,18 @@ async function load() {
 let statsParts = null;
 function renderStats(herdCount) {
   if (!statsParts) return;
-  const { publicCount, loaded, failed, reportsFailed, reportCount, photoCount } = statsParts;
+  const { publicCount, loaded, failed, reportsFailed, reportCount, photoCount, eventCount } = statsParts;
   const oldCount = markers.filter((x) => x.old).length;
   const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
   // "Dec 7, 2026" from the data files' "2026-12-07" (read as a local day, not UTC midnight).
-  const day = (ymd) => { const [y, m, d] = String(ymd).split("-").map(Number); return y && m && d ? new Date(y, m - 1, d).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : ymd; };
+  const day = fmtDay;
   const parts = [];
   if (loaded.length) {
     const newest = loaded.map((x) => x.fetched).sort().pop();
     parts.push(`${plural(publicCount, "public record")} from ${loaded.map((x) => x.name).join(" and ")} (updated ${day(newest)})`);
   }
   if (!reportsFailed) parts.push(reportCount ? plural(reportCount, "community report") : "no community reports yet");
+  if (eventCount) parts.push(eventCount === 1 ? "1 site check or treatment" : `${eventCount.toLocaleString()} site checks and treatments`);
   if (photoCount) parts.push(plural(photoCount, "neighbor photo"));
   if (herdCount) parts.push(plural(herdCount, "cow herd"));
   let text = parts.length ? parts.join(" · ") + "." : "";
@@ -577,7 +762,7 @@ function checkNothingShown() {
   $("filters-empty").hidden = !none;
   if (none) document.querySelector(".filter-fold").open = true;
 }
-document.querySelectorAll("[data-layer], #show-old").forEach((box) => box.addEventListener("change", () => { applyFilters(); saveFilters(); checkNothingShown(); }));
+document.querySelectorAll("[data-layer], #show-old, #show-gone").forEach((box) => box.addEventListener("change", () => { applyFilters(); saveFilters(); checkNothingShown(); }));
 $("show-photos").addEventListener("change", (e) => { (e.target.checked ? photoLayer.addTo(map) : map.removeLayer(photoLayer)); saveFilters(); });
 
 // ---------- Cow herds ----------
@@ -709,6 +894,7 @@ function closeHerdForm() {
   map.off("click", onHerdMapClick);
 }
 $("herd-btn").addEventListener("click", () => {
+  closeSiteForm(); // only one form open at a time
   closeForm(); // only one pin form open at a time
   herdForm.hidden = false;
   $("herd-btn").hidden = true;
@@ -762,7 +948,7 @@ L.Control.Legend = L.Control.extend({
     box.addEventListener("toggle", () => { if (box.open) { clearTimeout(hintTimer); $("map-hint").hidden = true; } });
     const title = L.DomUtil.create("summary", "", box);
     title.textContent = "Legend";
-    // Grouped so the eleven entries are easier to scan: the dot's color, its size and ring, then the other layers.
+    // Grouped so the thirteen entries are easier to scan: the dot's color, its size and ring, then the other layers.
     const body = L.DomUtil.create("div", "legend-body", box);
     const groups = [
       ["Color: which kind", "", [
@@ -775,7 +961,11 @@ L.Control.Legend = L.Control.extend({
         [{ background: COLORS.invasive }, "Small dot: public record (iNaturalist, GBIF)", "small"],
         ["verified", "Large dot, solid ring: expert verified"],
         ["unverified", "Large dot, dashed ring: not yet verified"],
-        ["faded", `Faded: older than ${OLD_YEARS} years`],
+        ["faded", `Faded: older than ${OLD_YEARS} years, not checked since`],
+      ]],
+      ["Site history", "", [
+        ["gone", "Hollow: last check found none"],
+        ["treated", "Outer black ring: treated"],
       ]],
       ["Also on the map", "legend-row", [
         [{ background: "#6b3fa0" }, "Neighbor photo"],
@@ -829,7 +1019,8 @@ const csvCell = (v) => {
   if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = "'" + s;
   return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 };
-const FIELDS = ["source", "category", "taxon", "date", "lat", "lng", "status", "dataset", "license", "url", "credit"];
+const FIELDS = ["source", "category", "taxon", "date", "lat", "lng", "status", "dataset", "license", "url", "credit",
+  "acres", "last_checked", "last_condition", "treatments"];
 const stamp = () => localDate(new Date());
 
 $("dl-csv").addEventListener("click", () => {
@@ -897,6 +1088,7 @@ function onMapClick(e) { setPin(e.latlng); }
 const phoneLayout = () => window.matchMedia("(max-width: 760px)").matches; // map above the panel
 
 $("pick-btn").addEventListener("click", () => {
+  closeSiteForm(); // only one form open at a time
   closeHerdForm(); // only one pin form open at a time
   form.hidden = false;
   $("pick-btn").hidden = true;
@@ -979,6 +1171,9 @@ form.addEventListener("submit", async (e) => {
     notes: form.notes.value.trim() || null,
     reporter: form.reporter.value.trim() || null,
   };
+  const acres = Number(form.area_acres.value);
+  if (form.area_acres.value !== "" && !(acres > 0 && acres <= 100000)) { $("form-msg").textContent = "Acres should be a number above 0, like 0.5 or 3. Or leave it blank."; return; }
+  if (acres) report.area_acres = acres;
   const contact = form.contact.value.trim();
   if (contact) report.contact = contact;
   const submitBtn = form.querySelector("[type=submit]");
@@ -991,9 +1186,10 @@ form.addEventListener("submit", async (e) => {
       try { report.photo_path = await store.uploadPhoto(await shrinkPhoto(file)); }
       catch (err) { console.error(err); photoProblem = true; } // the report still goes, without the photo
     }
-    const complete = await store.submit(report);
-    $("report-extra-note").textContent = !complete
-      ? "Your photo and email couldn't be saved yet (the site is still being set up), but the report itself was."
+    const dropped = await store.submit(report);
+    const lost = [dropped.includes("photo_path") && "photo", dropped.includes("contact") && "email", dropped.includes("area_acres") && "acres"].filter(Boolean);
+    $("report-extra-note").textContent = lost.length
+      ? `Your ${lost.join(" and ").replace(/ and (?=.* and )/, ", ")} couldn't be saved yet (the site is still being set up), but the report itself was.`
       : photoProblem ? "We couldn't attach your photo, so the report was sent without it." : "";
     $("report-extra-note").hidden = !$("report-extra-note").textContent;
     form.reset();
@@ -1010,6 +1206,63 @@ form.addEventListener("submit", async (e) => {
     $("form-msg").textContent = /Too many/.test(err && err.message) ? err.message : "Couldn't save your report. Please try again.";
   } finally {
     submitBtn.disabled = false;
+  }
+});
+
+// ---------- Site update form (a check or a treatment on an existing dot) ----------
+const siteForm = $("site-form");
+let siteTarget = null;
+function syncSiteKind() {
+  const treatment = siteForm.kind.value === "treatment";
+  siteForm.querySelector('[data-for="check"]').hidden = treatment;
+  siteForm.querySelector('[data-for="treatment"]').hidden = !treatment;
+  const needsSignIn = treatment && !me;
+  $("site-signin-note").hidden = !needsSignIn;
+  siteForm.querySelector("[type=submit]").disabled = needsSignIn;
+}
+function openSiteForm(site, what, kind) {
+  closeForm(); closeHerdForm(); // one form at a time
+  siteTarget = site;
+  siteForm.reset();
+  siteForm.kind.value = kind;
+  siteForm.happened_on.value = localDate(new Date());
+  siteForm.happened_on.max = siteForm.happened_on.value;
+  siteForm.happened_on.min = OLDEST_DATE;
+  $("site-update-what").textContent = what;
+  $("site-msg").textContent = "";
+  $("site-update").hidden = false;
+  syncSiteKind();
+  map.closePopup();
+  $("site-update").scrollIntoView({ behavior: "smooth", block: "start" });
+  siteForm.querySelector(`input[name=kind][value=${kind}]`).focus({ preventScroll: true });
+}
+function closeSiteForm() { $("site-update").hidden = true; siteTarget = null; }
+siteForm.querySelectorAll("input[name=kind]").forEach((r) => r.addEventListener("change", syncSiteKind));
+$("site-cancel").addEventListener("click", closeSiteForm);
+siteForm.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSiteForm(); });
+siteForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!siteTarget) return;
+  const kind = siteForm.kind.value;
+  const ev = { site: siteTarget, kind, happened_on: siteForm.happened_on.value, notes: siteForm.notes.value.trim() || null };
+  if (!ev.happened_on) { $("site-msg").textContent = "Pick the date."; return; }
+  if (kind === "check") ev.condition = siteForm.condition.value;
+  else Object.assign(ev, { method: siteForm.method.value, done_by: siteForm.done_by.value.trim() || null, outcome: siteForm.outcome.value });
+  const button = siteForm.querySelector("[type=submit]");
+  button.disabled = true;
+  $("site-msg").textContent = "Saving…";
+  try {
+    await eventStore.add(ev);
+    closeSiteForm();
+    showHint(kind === "check" ? "Check saved. Thanks for keeping the map up to date." : "Treatment saved to the site's history.");
+    await load();
+  } catch (err) {
+    console.error(err);
+    const m = (err && err.message) || "";
+    $("site-msg").textContent = /Too many|Sign in|no longer exists/.test(m) ? m : "Couldn't save it. Please try again.";
+  } finally {
+    button.disabled = false;
+    syncSiteKind();
   }
 });
 
@@ -1140,6 +1393,7 @@ const renderRejected = () => renderDecided({
 (async function showExpertQueue() {
   try {
     const member = await getMember();
+    me = member;
     if (member && (member.isEditor || member.isExpert)) {
       canManageHerds = true;
       $("herd-admin").hidden = false;

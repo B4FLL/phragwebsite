@@ -262,3 +262,11 @@
 .site-remind { background: #eef5f0; border: 1px solid var(--green); border-radius: 8px; padding: 10px 12px; scroll-margin-top: 80px; }
 .remind-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .remind-actions .small-btn { margin-top: 0; }
+
+/* County, year and status filters (map.js). */
+.filter-more { border-top: 1px solid #ddd; margin-top: 8px; padding-top: 8px; }
+.filter-more label { display: block; margin-bottom: 6px; }
+.filter-more select { display: block; width: 100%; margin-top: 2px; }
+.filter-years { display: flex; gap: 8px; }
+.filter-years label { flex: 1; }
+.filter-count { font-weight: 600; }

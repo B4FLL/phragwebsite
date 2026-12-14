@@ -81,8 +81,37 @@
         <h2 class="sub">Not sure? Try the checklist</h2>
         <p>Answer what you can see. Skip anything you can't tell.</p>
         <div id="id-checklist"></div>
-        <p><strong>Please don't cut or pull Phragmites yourself.</strong> Disturbing it can spread it.
-          Report it on the map and contact your county weed control office.</p>
+
+        <!-- "What to do first" guide, linked from the map's thank-you panel (identify.html#first-steps).
+             Every text is editable with Edit page. Links sit outside the editable text, since CMS fields are
+             plain text. The fall-herbicide sentence is from source [1] (index.html#grazing-sources); the rest
+             is general guidance. TODO: have the team's experts confirm this wording. -->
+        <section id="first-steps" class="first-steps">
+          <h2 class="sub" data-edit="steps-heading">Found Phragmites? What to do first</h2>
+          <p data-edit="steps-intro">Whatever the size of the patch, start here. Getting rid of it is a job for land managers and licensed crews, and the earlier they hear about it, the easier it is.</p>
+          <ol class="steps">
+            <li><strong data-edit="steps-1-title">Stay safe.</strong> <span data-edit="steps-1">Phragmites grows in marshes, ditches and along canals. Stay out of deep water and soft mud, keep to places you're allowed to be, and ask before going onto private land.</span></li>
+            <li><strong data-edit="steps-2-title">Report it on the map.</strong> <span data-edit="steps-2">A photo, the date and the patch size help an expert check it. If you can't tell which kind it is, choose "Not sure".</span> <a href="map.html">Go to the map</a>.</li>
+            <li><strong data-edit="steps-3-title">Don't cut, pull, dig or mow it yourself.</strong> <span data-edit="steps-3">Broken stems and roots can grow into new plants, and shaking the seed heads spreads seed. Before you leave a patch, brush seeds and mud off your boots, clothes, pets and gear. Crews that cut seed heads bag them first so the seeds don't scatter.</span></li>
+            <li><strong data-edit="steps-4-title">Tell the people who manage weeds.</strong> <span data-edit="steps-4">Your county's weed control department decides what happens next and can advise landowners. Your county's USU Extension office can help too.</span> <a href="https://extension.usu.edu/locations" target="_blank" rel="noopener">Find your USU Extension office</a>.</li>
+          </ol>
+
+          <h3 data-edit="steps-size-heading">By patch size</h3>
+          <ul>
+            <li><strong data-edit="steps-small-title">A few stems or a small patch (under 10 m²):</strong> <span data-edit="steps-small">report it soon. Small patches are the easiest to get rid of, so they're worth catching early. If it's on your land, call your county weed department.</span></li>
+            <li><strong data-edit="steps-medium-title">Medium (10–100 m²):</strong> <span data-edit="steps-medium">report it and tell your county weed department. Control usually takes several years of treatment and follow-up checks.</span></li>
+            <li><strong data-edit="steps-large-title">Large (over 100 m²):</strong> <span data-edit="steps-large">report it and contact your county weed department or the land manager. A large stand needs a plan that runs over several years.</span></li>
+          </ul>
+
+          <h3 data-edit="steps-owner-heading">If it's on your land</h3>
+          <ul>
+            <li><strong data-edit="steps-timing-title">Timing:</strong> <span data-edit="steps-timing">herbicide sprayed in the fall works best, and it is the most effective single method for killing Phragmites. [1]</span></li>
+            <li><strong data-edit="steps-water-title">Near water:</strong> <span data-edit="steps-water">only herbicides labeled for use in or near water may be used there, and the label is the law. Spraying near water is a job for a licensed pesticide applicator.</span></li>
+            <li><strong data-edit="steps-follow-title">Follow up:</strong> <span data-edit="steps-follow">Phragmites often grows back from its roots, so check the patch again after treatment and log it on the map. The map can add a reminder to your calendar when you log a treatment or a check.</span></li>
+            <li><strong data-edit="steps-private-title">Privacy:</strong> <span data-edit="steps-private">when you report, tick "I own or manage this land" and you can keep the report off the public map. Only our experts will see it.</span></li>
+          </ul>
+          <p class="small">[1] see <a href="index.html#grazing-sources">“Does grazing work?” sources</a> on the home page.</p>
+        </section>
         <a class="button" href="map.html">Go to the map</a>
       </div>
     </section>

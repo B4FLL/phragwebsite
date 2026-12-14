@@ -18,11 +18,11 @@
       `<Icon><href>http://maps.google.com/mapfiles/kml/shapes/shaded_dot.png</href></Icon></IconStyle></Style>`).join("");
     const marks = rows.map((r) => {
       const lines = [
-        ["Source", r.source], ["Recorded as", r.taxon], ["Date", r.date], ["Status", r.status], ["Acres", r.acres],
+        ["Source", r.source], ["Recorded as", r.taxon], ["Date", r.date], ["County", r.county], ["Status", r.status], ["Acres", r.acres],
         ["Last check", r.last_checked && `${r.last_checked} (${String(r.last_condition).replace(/_/g, " ")})`],
         ["Treatments", r.treatments], ["Dataset", r.dataset], ["License", r.license], ["Credit", r.credit],
       ].filter(([, v]) => v !== "" && v != null).map(([k, v]) => `${k}: ${v}`);
-      const fields = ["source", "category", "taxon", "date", "status", "acres", "last_checked", "last_condition", "treatments", "dataset", "license", "url", "credit"]
+      const fields = ["source", "category", "taxon", "date", "status", "acres", "last_checked", "last_condition", "treatments", "county", "dataset", "license", "url", "credit"]
         .map((f) => `<Data name="${f}"><value>${xml(r[f])}</value></Data>`).join("");
       return `<Placemark><name>${xml(LABELS[r.category] || r.category)}</name>` +
         `<description>${xml(lines.join("\n") + (r.url ? "\n" + r.url : ""))}</description>` +
@@ -40,7 +40,7 @@
     ["DATE", "C", 10, 0, "date"], ["STATUS", "C", 10, 0, "status"], ["ACRES", "N", 12, 2, "acres"],
     ["LASTCHECK", "C", 10, 0, "last_checked"], ["LASTCOND", "C", 12, 0, "last_condition"],
     ["TREATMENTS", "C", 254, 0, "treatments"], ["DATASET", "C", 120, 0, "dataset"], ["LICENSE", "C", 100, 0, "license"],
-    ["URL", "C", 120, 0, "url"], ["CREDIT", "C", 30, 0, "credit"],
+    ["URL", "C", 120, 0, "url"], ["CREDIT", "C", 30, 0, "credit"], ["COUNTY", "C", 20, 0, "county"],
   ];
   const PRJ = 'GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]';
 

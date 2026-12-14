@@ -296,6 +296,7 @@ delete from public.reports where reporter = 'TEST DATA' and notes like 'TEST REP
 
 - From a feature wish list the user pasted, they picked three: better reporting, reminders without email, and map filters with a first-steps guide. Better reporting: plant stage, landowner and private reports, "already on the map near here". Evidence: [evidence/better-reporting.md](evidence/better-reporting.md).
 - Reminders without email: reporters get a private status link and a **Your reports** box (keys kept in the browser, hashed in the database: `report_status()` in `report-extras.sql`); after a check or treatment, **Remind me to check this site again** makes a calendar file or a Google Calendar link; `map.html?site=<id>` opens a site. **New SQL: re-run `report-extras.sql`.** Evidence: [evidence/reminders.md](evidence/reminders.md).
+- Map filters: county (outlined, from the new static `data/utah-counties.json`), year range and status on the map, a county in every popup and download; **What to do first** on the Identify page (editable; experts should confirm the wording), linked from the map's thank-you panel. No SQL. Evidence: [evidence/map-filters.md](evidence/map-filters.md).
 
 ## 10. Traps already hit
 

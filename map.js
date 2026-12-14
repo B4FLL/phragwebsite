@@ -428,16 +428,79 @@ const photoLayer = L.layerGroup().addTo(map);
 // Every marker is kept here so the filters can show/hide them without refetching.
 const shown = L.layerGroup().addTo(map);
 let markers = [];
-// The records that pass the current checkboxes (used for drawing and for downloads).
+
+// ---------- Counties ----------
+// data/utah-counties.json: Utah's 29 county outlines from the US Census Bureau's 1:20,000,000
+// cartographic boundaries (coordinates rounded to about 10 m). They are simplified, so a dot within
+// about a kilometer of a county line can land in the neighbouring county.
+let counties = null; // [{ name, box: [minLng, minLat, maxLng, maxLat], polys, feature }]
+let countiesLoad = null;
+function loadCounties() {
+  if (!countiesLoad) countiesLoad = fetch("data/utah-counties.json")
+    .then((res) => { if (!res.ok) throw new Error("counties: HTTP " + res.status); return res.json(); })
+    .then((geo) => {
+      counties = geo.features.map((f) => {
+        const polys = f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates;
+        const pts = polys.flat(2);
+        const box = [Math.min(...pts.map((c) => c[0])), Math.min(...pts.map((c) => c[1])), Math.max(...pts.map((c) => c[0])), Math.max(...pts.map((c) => c[1]))];
+        return { name: f.properties.name, box, polys, feature: f };
+      });
+    })
+    .catch((err) => { console.error(err); countiesLoad = null; }); // the map still works without counties
+  return countiesLoad;
+}
+// Ray casting: is [lng, lat] inside this ring?
+function inRing(x, y, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+// "Salt Lake" for a spot in Salt Lake County, or "" if outside Utah's counties (or they didn't load).
+function countyOf(lat, lng) {
+  if (!counties) return "";
+  for (const c of counties) {
+    if (lng < c.box[0] || lng > c.box[2] || lat < c.box[1] || lat > c.box[3]) continue;
+    // A polygon is an outer ring plus holes: inside the outer ring and in none of the holes.
+    if (c.polys.some(([outer, ...holes]) => inRing(lng, lat, outer) && !holes.some((h) => inRing(lng, lat, h)))) return c.name;
+  }
+  return "";
+}
+
+// County, year and status choices (not remembered between visits, unlike the checkboxes, so the
+// map never opens mysteriously half-empty). Picking years shows old records, and the status
+// "Last check found none" shows those sites, even if the checkboxes above would hide them.
+const moreFilters = () => ({
+  county: $("filter-county").value, from: Number($("filter-from").value) || 0, to: Number($("filter-to").value) || 0, status: $("filter-status").value,
+});
+const STATUS_TEST = {
+  verified: (x) => x.rec.status === "verified",
+  waiting: (x) => x.rec.status === "unverified",
+  treated: (x) => !!x.rec.treatments,
+  gone: (x) => x.gone,
+};
+// The records that pass the current filters (used for drawing and for downloads).
 function visibleMarkers() {
   const on = {};
   document.querySelectorAll("[data-layer]").forEach((box) => (on[box.dataset.layer] = box.checked));
-  const showOld = $("show-old").checked, showGone = $("show-gone").checked;
-  return markers.filter(({ cat, old, gone }) => on[cat] && (showOld || !old) && (showGone || !gone));
+  const f = moreFilters();
+  const showOld = $("show-old").checked || !!(f.from || f.to), showGone = $("show-gone").checked || f.status === "gone";
+  return markers.filter((x) => on[x.cat] && (showOld || !x.old) && (showGone || !x.gone)
+    && (!f.county || x.rec.county === f.county)
+    && (!f.from || (x.year && x.year >= f.from)) && (!f.to || (x.year && x.year <= f.to))
+    && (!f.status || STATUS_TEST[f.status](x)));
 }
 function applyFilters() {
   shown.clearLayers();
-  for (const { m } of visibleMarkers()) m.addTo(shown);
+  const vis = visibleMarkers();
+  for (const { m } of vis) m.addTo(shown);
+  const f = moreFilters(), active = !!(f.county || f.from || f.to || f.status);
+  $("filter-count").textContent = !active ? ""
+    : vis.length ? `Showing ${vis.length.toLocaleString()} of ${markers.length.toLocaleString()} records.`
+    : "No records match these filters.";
+  $("filter-clear").hidden = !active;
 }
 
 // Remember the checkboxes between visits (this browser only).
@@ -605,18 +668,23 @@ function addPublicRecord(r, source) {
   }
   row(el, "Recorded as", r.taxon);
   if (r.date) row(el, "Date", r.date);
+  const county = countyOf(r.lat, r.lng);
+  if (county) row(el, "County", county + " County");
   if (r.dataset) row(el, "Dataset", r.dataset);
   const a = document.createElement("a");
   a.href = r.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = `View on ${source}`;
   el.append(a, document.createTextNode(" · "), googleLink(r.lat, r.lng));
   if (/^(inat|gbif)-\d+$/.test(site)) addHistory(m, el, site, `${LABELS[cat]}: ${source} record from ${r.date || "an unknown date"}`);
   m.bindPopup(el);
-  markers.push({ m, cat, old, gone: st.gone, site, rec: {
+  markers.push({ m, cat, old, gone: st.gone, site, year: yearOf(r.date), rec: {
     source, category: cat, taxon: r.taxon || "", date: r.date || "", lat: r.lat, lng: r.lng, status: "",
     dataset: r.dataset || "", license: r.license || "", url: r.url || "", credit: source === "GBIF" ? "GBIF.org" : "iNaturalist",
-    acres: "", ...historyFields(st),
+    acres: "", ...historyFields(st), county,
   } });
 }
+
+// 2019 from "2019-06-01" or "2019"; null when there's no usable date.
+function yearOf(date) { const y = Number(String(date || "").slice(0, 4)); return y > 1000 ? y : null; }
 
 function googleLink(lat, lng) {
   const a = document.createElement("a");
@@ -643,6 +711,8 @@ function addReport(r) {
   h.textContent = (verified ? "Verified: " : "Unverified: ") + LABELS[cat];
   el.appendChild(h);
   row(el, "Date", r.observed_on);
+  const county = countyOf(r.lat, r.lng);
+  if (county) row(el, "County", county + " County");
   row(el, "Size", (SIZES[r.patch_size] || r.patch_size) + (r.area_acres ? ` · about ${acresText(r.area_acres)}` : ""));
   if (r.plant_stage) row(el, "Looked like", STAGES[r.plant_stage] || r.plant_stage);
   if (r.notes) row(el, "Notes", r.notes);
@@ -650,10 +720,10 @@ function addReport(r) {
   el.appendChild(googleLink(r.lat, r.lng));
   addHistory(m, el, site, `Community report (${LABELS[cat]}), seen ${fmtDay(r.observed_on)}`);
   m.bindPopup(el);
-  markers.push({ m, cat, old: false, gone: st.gone, site, rec: {
+  markers.push({ m, cat, old: false, gone: st.gone, site, year: yearOf(r.observed_on), rec: {
     source: "Community report", category: cat, taxon: "", date: r.observed_on, lat: r.lat, lng: r.lng, status: r.status,
     dataset: "Phragmites Project community reports (Utah; locations rounded to about 1 km)", license: "", url: "", credit: "Phragmites Project",
-    acres: r.area_acres ?? "", ...historyFields(st),
+    acres: r.area_acres ?? "", ...historyFields(st), county,
   } });
 }
 
@@ -723,6 +793,8 @@ async function load() {
   markers = [];
   const loaded = [], failed = [];
   let publicCount = 0, reportCount = 0, reportsFailed = false, eventCount = 0;
+  await loadCounties();
+  if (stale()) return;
   try {
     const events = await eventStore.list();
     if (stale()) return;
@@ -753,6 +825,7 @@ async function load() {
   let photoCount = 0;
   try { photoCount = await addPhotoPins(); } catch (e) { console.error(e); }
   if (stale()) return;
+  fillFilterChoices();
   applyFilters();
   const herdCount = await refreshHerds(); // after the records load, so each herd can count the Phragmites near it
   if (stale()) return;
@@ -792,6 +865,43 @@ function checkNothingShown() {
   $("filters-empty").hidden = !none;
   if (none) document.querySelector(".filter-fold").open = true;
 }
+// County, years and status. Choosing a county outlines it and zooms to it.
+const countyLine = L.layerGroup().addTo(map);
+function fillFilterChoices() {
+  const sel = $("filter-county");
+  if (counties && sel.options.length === 1) for (const c of counties) sel.append(new Option(c.name + " County", c.name));
+  const years = markers.map((x) => x.year).filter(Boolean);
+  if (!years.length) return;
+  const lo = Math.min(...years), hi = Math.max(new Date().getFullYear(), ...years);
+  for (const id of ["filter-from", "filter-to"]) {
+    const box = $(id), keep = box.value;
+    box.replaceChildren(new Option("Any year", ""));
+    for (let y = hi; y >= lo; y--) box.append(new Option(String(y), String(y)));
+    box.value = keep;
+  }
+}
+function showCounty() {
+  countyLine.clearLayers();
+  const name = $("filter-county").value;
+  const c = name && counties && counties.find((x) => x.name === name);
+  if (!c) return;
+  const outline = L.geoJSON(c.feature, { style: { color: "#1f3d2b", weight: 2, dashArray: "6 4", fill: false }, interactive: false }).addTo(countyLine);
+  map.fitBounds(outline.getBounds(), { padding: [20, 20] });
+}
+for (const id of ["filter-county", "filter-from", "filter-to", "filter-status"]) {
+  $(id).addEventListener("change", () => {
+    const from = $("filter-from"), to = $("filter-to");
+    if (from.value && to.value && Number(from.value) > Number(to.value)) [from.value, to.value] = [to.value, from.value]; // a backwards range is swapped
+    if (id === "filter-county") showCounty();
+    applyFilters();
+  });
+}
+$("filter-clear").addEventListener("click", () => {
+  for (const id of ["filter-county", "filter-from", "filter-to", "filter-status"]) $(id).value = "";
+  countyLine.clearLayers();
+  applyFilters();
+});
+
 document.querySelectorAll("[data-layer], #show-old, #show-gone").forEach((box) => box.addEventListener("change", () => { applyFilters(); saveFilters(); checkNothingShown(); }));
 $("show-photos").addEventListener("change", (e) => { (e.target.checked ? photoLayer.addTo(map) : map.removeLayer(photoLayer)); saveFilters(); });
 
@@ -1050,7 +1160,7 @@ const csvCell = (v) => {
   return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 };
 const FIELDS = ["source", "category", "taxon", "date", "lat", "lng", "status", "dataset", "license", "url", "credit",
-  "acres", "last_checked", "last_condition", "treatments"];
+  "acres", "last_checked", "last_condition", "treatments", "county"];
 const stamp = () => localDate(new Date());
 
 const CREDITS = "Records from iNaturalist and GBIF.org (licensed per record, see each license field) and community reports from the Phragmites Project (Utah). Community report locations are rounded to about 1 km.";

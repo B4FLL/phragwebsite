@@ -55,7 +55,7 @@ const store = {
       return [];
     }
     // Grouped by the SQL file that adds them, since those columns arrive together.
-    const GROUPS = [["photo_path", "contact"], ["area_acres"], ["plant_stage", "landowner", "private"]];
+    const GROUPS = [["photo_path", "contact"], ["area_acres"], ["plant_stage", "landowner", "private"], ["status_key"]];
     const row = { ...r }, dropped = [];
     for (;;) {
       const { error } = await sb.from("reports").insert(row);
@@ -88,6 +88,15 @@ const store = {
     if (error) throw error;
     return path;
   },
+  // What experts decided about the reports with these private keys (report-extras.sql). null means the
+  // database doesn't have report_status() yet.
+  async reportStatus(keys) {
+    if (demo) return JSON.parse(localStorage.getItem(DEMO_KEY) || "[]").filter((r) => r.status_key && keys.includes(r.status_key))
+      .map((r) => ({ key: r.status_key, status: r.status, decided_at: r.decided_at || null, observed_on: r.observed_on, expert_note: r.expert_note || null }));
+    const { data, error } = await sb.rpc("report_status", { p_keys: keys });
+    if (error) { if (/report_status|PGRST202|42883/.test(error.message + error.code)) return null; throw error; }
+    return data;
+  },
   async listUnverified() {
     if (demo) return JSON.parse(localStorage.getItem(DEMO_KEY) || "[]").filter((r) => r.status === "unverified");
     const { data, error } = await sb.from("reports").select("*").eq("status", "unverified").order("created_at");
@@ -107,7 +116,7 @@ const store = {
       const all = JSON.parse(localStorage.getItem(DEMO_KEY) || "[]");
       const r = all.find((x) => x.id === id);
       if (!r || (fromStatus && r.status !== fromStatus)) throw new StaleError();
-      Object.assign(r, { status, expert_note });
+      Object.assign(r, { status, expert_note, decided_at: status === "unverified" ? null : new Date().toISOString() });
       localStorage.setItem(DEMO_KEY, JSON.stringify(all));
       return;
     }
@@ -1250,6 +1259,8 @@ form.addEventListener("submit", async (e) => {
   };
   // Optional extras: sent only when used, so an older database still takes the report.
   if (form.plant_stage.value) report.plant_stage = form.plant_stage.value;
+  // The private status link's key (see "Your reports" below).
+  if (crypto.randomUUID) report.status_key = crypto.randomUUID();
   if (form.landowner.checked) report.landowner = true;
   if (form.landowner.checked && form.private.checked) report.private = true;
   const acres = Number(form.area_acres.value);
@@ -1276,6 +1287,9 @@ form.addEventListener("submit", async (e) => {
       : photoProblem ? `Your report was sent without the photo. ${photoProblem}` : "";
     if (report.private) $("report-extra-note").textContent = ("It stays off the public map: only our experts see it. " + $("report-extra-note").textContent).trim();
     $("report-extra-note").hidden = !$("report-extra-note").textContent;
+    const linkKey = report.status_key && !dropped.includes("status_key") ? report.status_key : null;
+    $("report-link-box").hidden = !linkKey;
+    if (linkKey) { rememberReport(linkKey, report.observed_on); $("report-link").value = reportLink(linkKey); refreshMyReports(); }
     form.reset();
     $("private-row").hidden = true;
     $("pin-nearby").hidden = true;
@@ -1332,6 +1346,7 @@ function syncSiteKind() {
 }
 function openSiteForm(site, what, kind) {
   closeForm(); closeHerdForm(); // one form at a time
+  $("site-remind").hidden = true;
   siteTarget = site;
   siteForm.reset();
   siteForm.kind.value = kind;
@@ -1363,7 +1378,9 @@ siteForm.addEventListener("submit", async (e) => {
   $("site-msg").textContent = "Saving…";
   try {
     await eventStore.add(ev);
+    const what = $("site-update-what").textContent;
     closeSiteForm();
+    offerReminder({ site: ev.site, what, kind, on: ev.happened_on });
     showHint(kind === "check" ? "Check saved. Thanks for keeping the map up to date." : "Treatment saved to the site's history.");
     await load();
   } catch (err) {
@@ -1375,6 +1392,176 @@ siteForm.addEventListener("submit", async (e) => {
     syncSiteKind();
   }
 });
+
+// ---------- Your reports (private status links) ----------
+// Each report sent from this browser gets a random key. The browser keeps the keys and asks
+// report_status() (supabase/report-extras.sql) what experts decided; the private link
+// map.html#my-report=<key> does the same on another device. Nothing here needs an account or an email.
+const MY_KEY = "phragMyReports";
+const KEY_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const readMine = () => { try { const l = JSON.parse(localStorage.getItem(MY_KEY) || "[]"); return Array.isArray(l) ? l.filter((x) => x && KEY_RE.test(x.key)) : []; } catch { return []; } };
+const saveMine = (list) => localStorage.setItem(MY_KEY, JSON.stringify(list.slice(-50))); // report_status takes at most 50
+function rememberReport(key, observed_on) {
+  const list = readMine();
+  if (!list.some((x) => x.key === key)) list.push({ key, observed_on: observed_on || "", seen: "unverified" });
+  saveMine(list);
+}
+const reportLink = (key) => new URL("map.html#my-report=" + key, location.href).href;
+const onDay = (ts) => (ts ? " on " + fmtDay(localDate(new Date(ts))) : ""); // decided_at is a timestamp
+const STATUS_TEXT = {
+  unverified: () => "Waiting for an expert to check it",
+  verified: (d) => `Verified by an expert${onDay(d)}. Thank you!`,
+  rejected: (d) => `Checked by an expert${onDay(d)}: not confirmed, so it isn't on the map`,
+  gone: () => "No longer on file (removed after review)",
+};
+
+async function refreshMyReports() {
+  const box = $("my-reports");
+  const list = readMine();
+  box.hidden = !list.length;
+  if (!list.length) return;
+  const ul = $("my-reports-list");
+  let found;
+  try { found = await store.reportStatus(list.map((x) => x.key)); }
+  catch (e) { console.error(e); ul.replaceChildren(Object.assign(document.createElement("li"), { textContent: "Couldn't check your reports just now. Reload to try again." })); return; }
+  if (!found) { ul.replaceChildren(Object.assign(document.createElement("li"), { textContent: "Checking on reports isn't switched on yet (the site is still being set up)." })); return; }
+  const byKey = new Map(found.map((r) => [r.key, r]));
+  let changed = 0;
+  ul.replaceChildren();
+  for (const x of [...list].reverse()) {
+    const r = byKey.get(x.key);
+    const status = r ? r.status : "gone";
+    if (r && r.observed_on) x.observed_on = String(r.observed_on).slice(0, 10);
+    const isNew = status !== x.seen && status !== "unverified";
+    if (isNew) changed++;
+    x.seen = status;
+    const li = document.createElement("li");
+    li.className = "my-report " + status;
+    const head = document.createElement("strong");
+    head.textContent = x.observed_on ? `Seen ${fmtDay(x.observed_on)}` : "Your report";
+    li.append(head);
+    if (isNew) li.append(" ", Object.assign(document.createElement("span"), { className: "my-report-new", textContent: "New" }));
+    li.append(Object.assign(document.createElement("div"), { textContent: STATUS_TEXT[status](r && r.decided_at) }));
+    if (r && r.expert_note) li.append(Object.assign(document.createElement("div"), { className: "history-note", textContent: "Expert note: " + r.expert_note }));
+    const copy = Object.assign(document.createElement("button"), { type: "button", className: "link-btn", textContent: "Copy private link" });
+    copy.addEventListener("click", () => copyText(reportLink(x.key), copy));
+    li.append(copy);
+    ul.append(li);
+  }
+  saveMine(list);
+  $("my-reports-news").hidden = !changed;
+  $("my-reports-news").textContent = changed === 1 ? "An expert has checked one of your reports." : `Experts have checked ${changed} of your reports.`;
+}
+
+async function copyText(text, button) {
+  const was = button.textContent;
+  try { await navigator.clipboard.writeText(text); button.textContent = "Copied"; }
+  catch { window.prompt("Copy this link:", text); return; }
+  setTimeout(() => { button.textContent = was; }, 2000);
+}
+
+// Opened from a private link: take the key out of the address bar, remember it, and show the box.
+function openMyReportLink() {
+  const m = /^#my-report=(.+)$/.exec(location.hash);
+  if (!m) return false;
+  history.replaceState(null, "", location.pathname + location.search);
+  if (!KEY_RE.test(m[1])) return false;
+  rememberReport(m[1]);
+  refreshMyReports().then(() => $("my-reports").scrollIntoView({ behavior: "smooth", block: "start" }));
+  return true;
+}
+$("report-link-copy").addEventListener("click", () => copyText($("report-link").value, $("report-link-copy")));
+$("my-reports-forget").addEventListener("click", () => {
+  if (!confirm("Forget your reports in this browser? The reports stay on the map; you'd need their private links to follow them again.")) return;
+  localStorage.removeItem(MY_KEY);
+  $("my-reports").hidden = true;
+});
+
+// ---------- "Remind me to check this site again" ----------
+// Offered after a check or treatment is saved. It makes a calendar file (.ics, which Apple Calendar,
+// Outlook and phone calendars open) or a Google Calendar link: no account, email or server needed.
+// The event links back to the site with map.html?site=<id>.
+let remindFor = null; // { site, what, kind, on } of the entry just saved
+function remindDate(choice) {
+  const d = new Date();
+  if (choice === "summer") { // mid-July, when plumes make Phragmites easy to spot
+    const y = d.getMonth() < 5 || (d.getMonth() === 5 && d.getDate() < 15) ? d.getFullYear() : d.getFullYear() + 1;
+    return `${y}-07-15`;
+  }
+  d.setDate(d.getDate() + Number(choice));
+  return localDate(d);
+}
+function remindEvent() {
+  const day = remindDate($("remind-when").value);
+  const next = new Date(day + "T12:00:00"); next.setDate(next.getDate() + 1);
+  const url = new URL("map.html?site=" + encodeURIComponent(remindFor.site), location.href).href;
+  const did = remindFor.kind === "treatment" ? "logged a treatment" : "checked";
+  return {
+    start: day.replaceAll("-", ""), end: localDate(next).replaceAll("-", ""), url,
+    title: "Check the Phragmites site again",
+    details: `You ${did} this site on ${fmtDay(remindFor.on)}: ${remindFor.what}.\n` +
+      "See whether the Phragmites is still there, then add a check on the map so everyone knows:\n" + url,
+  };
+}
+// iCalendar text: escaped, CRLF line ends, lines folded at 75 bytes.
+function icsText(ev) {
+  const esc = (s) => String(s).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+  const enc = new TextEncoder();
+  const fold = (line) => {
+    const out = []; let cur = "";
+    for (const ch of line) {
+      if (enc.encode(cur + ch).length > (out.length ? 74 : 75)) { out.push(cur); cur = ""; }
+      cur += ch;
+    }
+    out.push(cur);
+    return out.join("\r\n ");
+  };
+  const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
+  return [
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Phragmites Project//Site reminder//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+    "BEGIN:VEVENT", `UID:${crypto.randomUUID ? crypto.randomUUID() : Date.now()}@phragwebsite`, `DTSTAMP:${stamp}`,
+    `DTSTART;VALUE=DATE:${ev.start}`, `DTEND;VALUE=DATE:${ev.end}`,
+    `SUMMARY:${esc(ev.title)}`, `DESCRIPTION:${esc(ev.details)}`, `URL:${ev.url}`, "TRANSP:TRANSPARENT",
+    "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${esc(ev.title)}`, "TRIGGER:PT9H", "END:VALARM", // 9 am that day
+    "END:VEVENT", "END:VCALENDAR",
+  ].map(fold).join("\r\n") + "\r\n";
+}
+function updateGoogleLink() {
+  if (!remindFor) return;
+  const ev = remindEvent();
+  const q = new URLSearchParams({ action: "TEMPLATE", text: ev.title, dates: `${ev.start}/${ev.end}`, details: ev.details });
+  $("remind-google").href = "https://calendar.google.com/calendar/render?" + q;
+}
+function offerReminder(info) {
+  remindFor = info;
+  $("remind-when").value = info.kind === "treatment" ? "summer" : "91";
+  $("remind-msg").textContent = "";
+  updateGoogleLink();
+  $("site-remind").hidden = false;
+  $("site-remind").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+$("remind-when").addEventListener("change", () => { updateGoogleLink(); $("remind-msg").textContent = ""; });
+$("remind-ics").addEventListener("click", () => {
+  if (!remindFor) return;
+  const blob = new Blob([icsText(remindEvent())], { type: "text/calendar;charset=utf-8" });
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "phragmites-site-check.ics" });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  $("remind-msg").textContent = `Saved for ${fmtDay(remindDate($("remind-when").value))}. Open the file to add it to your calendar.`;
+});
+$("remind-google").addEventListener("click", () => { $("remind-msg").textContent = "Opened Google Calendar in a new tab. Press Save there."; });
+$("remind-close").addEventListener("click", () => { $("site-remind").hidden = true; remindFor = null; });
+
+// Opened from a reminder (map.html?site=<id>): zoom to that dot and open its popup once the map has loaded.
+function openLinkedSite() {
+  const site = linked.get("site");
+  if (!site || !/^((inat|gbif)-\d{1,20}|report-[0-9a-f-]{36})$/.test(site)) return;
+  const hit = markers.find((x) => x.site === site);
+  if (!hit) { showHint("That site isn't on the map any more (or it's hidden from the public map).", 8000); return; }
+  map.setView(hit.m.getLatLng(), Math.max(map.getZoom(), 15));
+  if (!shown.hasLayer(hit.m)) hit.m.addTo(shown); // shown even if the filters would hide it
+  hit.m.openPopup();
+}
 
 // ---------- Expert verification ----------
 async function renderQueue() {
@@ -1396,7 +1583,7 @@ async function renderQueue() {
     if (r.notes) row(box, "Notes", r.notes);
     if (r.photo_path || r.contact) row(box, "Extras", [r.photo_path && "photo attached", r.contact && "reporter left an email"].filter(Boolean).join(", ") + " (see the review dashboard)");
     const note = document.createElement("input");
-    note.type = "text"; note.placeholder = "Expert note (optional)"; note.maxLength = 1000;
+    note.type = "text"; note.placeholder = "Expert note (optional, public; the reporter sees it too)"; note.maxLength = 1000;
     note.setAttribute("aria-label", `Expert note for the report seen ${r.observed_on}`);
     box.appendChild(note);
     const actions = document.createElement("div");
@@ -1522,4 +1709,5 @@ const renderRejected = () => renderDecided({
   } catch (e) { console.error(e); }
 })();
 
-load();
+load().then(openLinkedSite);
+if (!openMyReportLink()) refreshMyReports();

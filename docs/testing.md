@@ -36,6 +36,7 @@ The site has no automated test suite. Changes are checked by hand or with one-of
 | 2026-12-14 | Remaining gaps: random Neighborhood photo names, per-connection report photo limit, hourly activity alerts by GitHub email | [evidence/remaining-gaps.md](evidence/remaining-gaps.md) |
 | 2026-12-14 | Phragmites near me on iPhones: location problems shown on screen with steps, sound unlocked by the tap, notification limits explained, Add to Home Screen manifest | [evidence/nearby-iphone.md](evidence/nearby-iphone.md) |
 | 2026-12-14 | Better reporting: plant stage, landowner and private reports, "already on the map near here" | [evidence/better-reporting.md](evidence/better-reporting.md) |
+| 2026-12-14 | Reminders without email: private status link, Your reports, calendar reminder after a site update, `map.html?site=` links | [evidence/reminders.md](evidence/reminders.md) |
 
 Screenshots used by the evidence files are in [testing/](testing/). To add an entry, create `evidence/<fix-name>.md` and add a row above.
 

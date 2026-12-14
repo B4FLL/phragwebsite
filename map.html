@@ -83,6 +83,14 @@
         </div>
       </section>
 
+      <!-- Reports sent from this browser (or opened from a private link), with what experts decided. map.js -->
+      <section id="my-reports" class="my-reports" hidden>
+        <h2 class="sub">Your reports</h2>
+        <p id="my-reports-news" class="my-reports-news" role="status" hidden></p>
+        <ul id="my-reports-list" class="my-reports-list"></ul>
+        <p class="small">Kept in this browser only. <button id="my-reports-forget" class="link-btn" type="button">Forget these</button></p>
+      </section>
+
       <section>
         <h2 class="sub">Report a sighting</h2>
         <p class="small">Not sure it's invasive? Check the <a href="identify.html">identification guide</a> first. Mark "not sure" if in doubt — experts will review. Report plants from public land or your own property only, and don't cut, pull or spray Phragmites yourself. <a href="privacy.html">Full rules</a>.</p>
@@ -93,6 +101,14 @@
             <li>One of our volunteer experts will check it. When they do, the ring turns solid (verified) or the report is removed.</li>
             <li>You don't need to do anything else. If the patch is on public land, you can also tell the land manager or your county's weed control office.</li>
           </ul>
+          <div id="report-link-box" class="report-link" hidden>
+            <p><strong>Your private link</strong> to see when an expert checks this report (no email needed):</p>
+            <div class="copy-row">
+              <input id="report-link" type="text" readonly aria-label="Private link to this report">
+              <button id="report-link-copy" class="button small-btn" type="button">Copy</button>
+            </div>
+            <p class="small">This browser remembers it too, under "Your reports". Anyone with the link can see whether the report was verified, but not where it is or who sent it.</p>
+          </div>
           <p id="report-extra-note" class="small" hidden></p>
         </div>
         <button id="pick-btn" class="button small-btn" type="button">Place a pin on the map</button>
@@ -241,6 +257,27 @@
           <button class="link-btn" type="button" id="site-cancel">Cancel</button>
           <p id="site-msg" class="small" role="status"></p>
         </form>
+      </section>
+
+      <!-- Shown after a check or treatment is saved (map.js). Makes a calendar file or a Google Calendar link. -->
+      <section id="site-remind" class="site-remind" hidden>
+        <h2 class="sub">Remind me to check this site again</h2>
+        <p class="small">Phragmites often grows back from its roots, so a second look matters. Pick when, then add it to your calendar. No account or email needed.</p>
+        <label>When
+          <select id="remind-when">
+            <option value="14">In 2 weeks</option>
+            <option value="30">In 1 month</option>
+            <option value="91">In 3 months</option>
+            <option value="summer">Next summer (mid-July)</option>
+          </select>
+        </label>
+        <p class="remind-actions">
+          <button id="remind-ics" class="button small-btn" type="button">Download calendar file</button>
+          <a id="remind-google" class="button small-btn" href="#" target="_blank" rel="noopener">Add to Google Calendar</a>
+          <button id="remind-close" class="link-btn" type="button">No thanks</button>
+        </p>
+        <p class="small">The calendar file opens in Apple Calendar, Outlook and most phone calendars. The event links back to this site on the map.</p>
+        <p id="remind-msg" class="small" role="status"></p>
       </section>
 
       <section>

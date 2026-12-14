@@ -160,7 +160,7 @@ const north = (p, m) => ({ latitude: p.latitude + m / 111320, longitude: p.longi
     await page.waitForFunction(() => typeof markers !== "undefined", null, { timeout: 30000 });
     await page.click("#nearby-btn");
     await page.waitForFunction(() => /blocked/.test(document.getElementById("nearby-status").textContent), null, { timeout: 15000 }).catch(() => {});
-    ok("Blocked location: says how to fix it and stops", /Location is blocked/.test(await page.textContent("#nearby-status"))
+    ok("Blocked location: says how to fix it and stops", /turned off or blocked/.test(await page.textContent("#nearby-status"))
       && (await page.textContent("#nearby-btn")) === "Start following me");
     await ctx.close();
   }

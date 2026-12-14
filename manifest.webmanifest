@@ -1,0 +1,14 @@
+{
+  "name": "Phragmites Project",
+  "short_name": "Phragmites",
+  "description": "Utah Phragmites map: find, report and get alerts near invasive Phragmites.",
+  "start_url": "map.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#faf8f3",
+  "theme_color": "#1f3d2b",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

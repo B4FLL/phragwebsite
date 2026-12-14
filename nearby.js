@@ -41,21 +41,65 @@
     return DIRS[Math.round(deg / 45) % 8];
   }
   const range = () => Number($("nearby-range").value) || 250;
+
+  // ---------- Phones and browsers ----------
+  // iPhones and iPads (every browser on them is Safari underneath) don't vibrate and only show
+  // notifications for a site added to the Home Screen and opened from there.
+  const iOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const android = /Android/.test(navigator.userAgent);
+  const homeScreen = (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+  // Where to turn location on, for the phone or browser in hand.
+  function locationHelp() {
+    if (iOS) return "On iPhone or iPad: open Settings > Privacy & Security > Location Services, make sure it's on, then tap your browser " +
+      "(Safari Websites, Brave, Chrome…) and choose \"While Using the App\". In Safari you can also tap aA > Website Settings > Location > Allow. " +
+      "Then reload this page and press Start again.";
+    if (android) return "On Android: turn Location on in your quick settings, then tap the icon to the left of the web address > " +
+      "Permissions (or Site settings) > Location > Allow. Then reload this page and press Start again.";
+    return "Click the icon to the left of the web address and allow Location for this site, then reload this page and press Start again.";
+  }
+  const BLOCKERS = " Privacy apps, VPNs or browser extensions that block or fake your location also stop this from working.";
+  // Problems are shown in the panel and brought on screen, so pressing Start never seems to do nothing.
+  function problem(text) {
+    const st = $("nearby-status");
+    st.textContent = text;
+    st.classList.add("nearby-problem");
+    st.scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+  function say(text) {
+    $("nearby-status").classList.remove("nearby-problem");
+    $("nearby-status").textContent = text;
+  }
   const label = (x) => [x.rec.source, x.rec.date && String(x.rec.date).slice(0, 4), x.old && "older record",
     x.rec.source === "Community report" && "location approximate"].filter(Boolean).join(", ");
 
   // ---------- Alerts ----------
+  // Phones (iPhones especially) only allow sound that was started by a tap, so the sound is
+  // switched on when Start is pressed; alerts that come later can then beep.
   let audio = null;
-  function beep() {
+  function unlockSound() {
     try {
       audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-      const o = audio.createOscillator(), g = audio.createGain();
-      o.frequency.value = 880;
-      g.gain.setValueAtTime(0.15, audio.currentTime);
-      g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.4);
-      o.connect(g).connect(audio.destination);
-      o.start();
-      o.stop(audio.currentTime + 0.4);
+      if (audio.state === "suspended") audio.resume();
+      const b = audio.createBufferSource();   // a silent moment, which unlocks sound on iPhone
+      b.buffer = audio.createBuffer(1, 1, 22050);
+      b.connect(audio.destination);
+      b.start(0);
+    } catch (e) { /* no sound available */ }
+  }
+  function beep() {
+    try {
+      if (!audio) unlockSound();
+      if (audio.state === "suspended") audio.resume();
+      for (let i = 0; i < 3; i++) {   // three short beeps, easier to notice than one
+        const t = audio.currentTime + i * 0.45;
+        const o = audio.createOscillator(), g = audio.createGain();
+        o.frequency.value = 880;
+        g.gain.setValueAtTime(0.2, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+        o.connect(g).connect(audio.destination);
+        o.start(t);
+        o.stop(t + 0.3);
+      }
     } catch (e) { /* no sound available */ }
   }
   async function systemNotice(text) {
@@ -125,6 +169,7 @@
       .map((x) => ({ x, d: meters(distanceKm(last.lat, last.lng, x.m.getLatLng().lat, x.m.getLatLng().lng)) }))
       .sort((a, b) => a.d - b.d);
     const status = $("nearby-status");
+    status.classList.remove("nearby-problem");
     const list = $("nearby-list");
     list.textContent = "";
     if (!all.length) { status.textContent = "Following you. No invasive Phragmites records are loaded yet."; return; }
@@ -158,30 +203,45 @@
     try { wakeLock = await navigator.wakeLock.request("screen"); } catch (e) { /* not allowed: fine */ }
   }
 
+  let watchdog = null, found = false;
   function start() {
-    if (!navigator.geolocation) { $("nearby-status").textContent = "Your browser can't share location."; return; }
+    if (!navigator.geolocation) { problem("This browser can't share your location, so following doesn't work here. Try another browser."); return; }
+    if (!window.isSecureContext) { problem("Location only works on the https:// address of this site."); return; }
     if (watchId !== null) return;
-    if (audio && audio.state === "suspended") audio.resume();
+    unlockSound();
+    found = false;
     alerted = new Set();
     followCam = true;
     box.classList.add("on");
     $("nearby-btn").textContent = "Stop following me";
     $("nearby-btn").setAttribute("aria-pressed", "true");
-    $("nearby-status").textContent = "Finding you… (allow location if your browser asks)";
+    say("Finding you… (allow location if your browser asks)");
     $("nearby-more").hidden = false;
-    // Phones show the map above this panel: bring the map (and its alert banner) into view.
-    if (window.matchMedia("(max-width: 760px)").matches) $("map-wrap").scrollIntoView({ block: "start" });
+    // If nothing at all comes back (no answer and no error, which some location blockers cause),
+    // say so instead of "Finding you…" forever.
+    clearTimeout(watchdog);
+    watchdog = setTimeout(() => {
+      if (watchId !== null && !found) problem("Still looking for you. If your browser never asked to use your location, it may be turned off or blocked. " + locationHelp() + BLOCKERS);
+    }, 15000);
     watchId = navigator.geolocation.watchPosition(
       (pos) => {
         last = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy };
+        // Phones show the map above this panel: once you're found, bring the map (and its alert
+        // banner) into view. Not before, or a "location blocked" message would be off screen.
+        if (!found && window.matchMedia("(max-width: 760px)").matches) $("map-wrap").scrollIntoView({ block: "start" });
+        found = true;
         draw(pos);
         update();
       },
       (err) => {
-        $("nearby-status").textContent = err.code === 1
-          ? "Location is blocked for this site. Allow it in your browser's settings, then press Start again."
-          : "Couldn't get your location right now. Still trying…";
-        if (err.code === 1) stop();
+        if (err.code === 1) {
+          stop();
+          problem("Location is turned off or blocked for this site, so the map can't follow you. " + locationHelp() + BLOCKERS);
+        } else if (err.code === 2) {
+          problem("Your device couldn't work out where you are. Make sure Location (GPS) is on, or step outside. Still trying…" + (found ? "" : BLOCKERS));
+        } else if (!found) {
+          say("Still finding you… (this can take a minute indoors)");
+        }
       },
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 }
     );
@@ -191,6 +251,7 @@
   function stop() {
     if (watchId !== null) navigator.geolocation.clearWatch(watchId);
     watchId = null;
+    clearTimeout(watchdog);
     last = null;
     layer.clearLayers();
     dot = ring = accuracy = null;
@@ -202,7 +263,7 @@
     $("nearby-alert").hidden = true;
     $("nearby-recenter").hidden = true;
     $("nearby-more").hidden = true;
-    if (!/blocked/.test($("nearby-status").textContent)) $("nearby-status").textContent = "";
+    if (!$("nearby-status").classList.contains("nearby-problem")) $("nearby-status").textContent = "";
   }
 
   // ---------- Controls ----------
@@ -214,9 +275,18 @@
     alerted = new Set();
     update();
   });
+  // Say what each phone can do, before anyone ticks the box.
+  if (!("vibrate" in navigator)) $("nearby-sound").nextElementSibling.textContent = "Beep for alerts (turn your ringer on to hear it)";
+  if (iOS && !homeScreen) {
+    $("nearby-notify").disabled = true;
+    $("nearby-notify-note").textContent = "iPhone and iPad only allow notifications from a website on your Home Screen. In Safari, tap Share > " +
+      "Add to Home Screen, open the site from that new icon, and tick this box there. Until then, alerts show and beep on this page.";
+  } else if (iOS) {
+    $("nearby-notify-note").textContent = "iPhone pauses websites soon after the screen locks or you switch apps, so keep this open while walking.";
+  }
   $("nearby-notify").addEventListener("change", async (e) => {
     if (!e.target.checked) return;
-    if (!("Notification" in window)) { e.target.checked = false; $("nearby-notify-note").textContent = "This browser can't show notifications. The alert on the map still works."; return; }
+    if (!("Notification" in window)) { e.target.checked = false; $("nearby-notify-note").textContent = "This browser can't show notifications. The alert on this page still works."; return; }
     const p = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
     if (p !== "granted") { e.target.checked = false; $("nearby-notify-note").textContent = "Notifications are blocked for this site. The alert on the map still works."; }
     else $("nearby-notify-note").textContent = "You'll get a notification when this page is in the background.";

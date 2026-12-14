@@ -134,6 +134,37 @@ end $$;
 revoke execute on function public.list_audit_log(bigint, int) from public, anon;
 grant execute on function public.list_audit_log(bigint, int) to authenticated;
 
+-- Counts only (no names, emails or values) of what happened after the given log and history ids,
+-- for the hourly alert in .github/workflows/activity-alerts.yml, which posts them on the public
+-- GitHub repository so the team gets an email. Anyone may call it, since the counts end up public
+-- anyway. With no ids it returns just the latest ids, to start from. Looks back at most 7 days.
+create or replace function public.activity_digest(p_after_log bigint default null, p_after_save bigint default null)
+returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'last_log', (select coalesce(max(id), 0) from public.audit_log),
+    'last_save', (select coalesce(max(id), 0) from public.site_content_history),
+    'actions', coalesce((select jsonb_object_agg(action, n) from (
+        select action, count(*) n from public.audit_log
+        where p_after_log is not null and id > p_after_log and at > now() - interval '7 days'
+        group by action) a), '{}'::jsonb),
+    'people', (select count(distinct who) from (
+        select actor_id who from public.audit_log
+        where p_after_log is not null and id > p_after_log and at > now() - interval '7 days'
+        union all
+        select changed_by from public.site_content_history
+        where p_after_save is not null and id > p_after_save and changed_at > now() - interval '7 days') x),
+    'saves', (select count(*) from public.site_content_history
+              where p_after_save is not null and id > p_after_save and changed_at > now() - interval '7 days'),
+    'savers', (select count(distinct changed_by) from public.site_content_history
+               where p_after_save is not null and id > p_after_save and changed_at > now() - interval '7 days'),
+    'keys', coalesce((select jsonb_agg(key order by key) from (
+        select distinct key from public.site_content_history
+        where p_after_save is not null and id > p_after_save and changed_at > now() - interval '7 days'
+        order by key limit 25) k), '[]'::jsonb));
+$$;
+revoke execute on function public.activity_digest(bigint, bigint) from public;
+grant execute on function public.activity_digest(bigint, bigint) to anon, authenticated;
+
 -- ---------- Map reports: what experts may do ----------
 drop policy if exists "experts read" on public.reports;
 create policy "experts read" on public.reports

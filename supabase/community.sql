@@ -17,9 +17,12 @@ create table if not exists public.posts (
   image_path  text not null check (image_path ~ '^[0-9a-f-]{36}/[A-Za-z0-9._-]{1,80}$'),
   status      text not null default 'visible' check (status in ('visible','hidden')),
   hidden_by   uuid references auth.users(id),
-  approved    boolean not null default true,     -- false: a new member's photo waiting for a moderator (moderation.sql)
-  check (image_path like user_id::text || '/%')   -- photos live in the poster's own folder
+  approved    boolean not null default true      -- false: a new member's photo waiting for a moderator (moderation.sql)
 );
+-- Photos used to live in a folder named after the poster's user id, which put that id in every
+-- public photo address. New photos get a random folder ("<random id>/photo.jpg"); who uploaded
+-- them comes from Supabase's own record (storage.objects.owner_id), checked by check_post_photo().
+alter table public.posts drop constraint if exists posts_check;
 
 create table if not exists public.comments (
   id          uuid primary key default gen_random_uuid(),
@@ -196,23 +199,45 @@ language sql stable security definer set search_path = public as $$
 $$;
 grant execute on function public.photo_is_visible(text) to anon, authenticated;
 
+-- A post must use a photo its poster uploaded (an old "<user id>/..." photo, or a new one they
+-- own), and no other post may use the same photo.
+create or replace function public.check_post_photo() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.image_path not like new.user_id::text || '/%'
+     and not exists (select 1 from storage.objects o where o.bucket_id = 'community-photos'
+                     and o.name = new.image_path and o.owner_id = new.user_id::text) then
+    raise exception 'Upload the photo first.';
+  end if;
+  if exists (select 1 from public.posts p where p.image_path = new.image_path and p.id <> new.id) then
+    raise exception 'That photo is already in another post.';
+  end if;
+  return new;
+end $$;
+revoke execute on function public.check_post_photo() from public, anon, authenticated;
+drop trigger if exists posts_check_photo on public.posts;
+create trigger posts_check_photo before insert or update of image_path, user_id on public.posts
+  for each row execute function public.check_post_photo();
+
 drop policy if exists "read visible community photos" on storage.objects;
 create policy "read visible community photos" on storage.objects
   for select to anon, authenticated
   using (bucket_id = 'community-photos'
          and (public.photo_is_visible(name)
-              or (auth.uid() is not null and ((storage.foldername(name))[1] = auth.uid()::text or public.is_moderator()))));
+              or (auth.uid() is not null and ((storage.foldername(name))[1] = auth.uid()::text
+                                              or owner_id = auth.uid()::text or public.is_moderator()))));
 
 drop policy if exists "members upload own community photos" on storage.objects;
 create policy "members upload own community photos" on storage.objects
   for insert to authenticated
-  with check (bucket_id = 'community-photos' and (storage.foldername(name))[1] = auth.uid()::text);
+  with check (bucket_id = 'community-photos' and name ~ '^[0-9a-f-]{36}/photo\.jpg$');
 
 drop policy if exists "own or moderator delete community photos" on storage.objects;
 drop policy if exists "own delete community photos" on storage.objects;
 create policy "own delete community photos" on storage.objects
   for delete to authenticated
-  using (bucket_id = 'community-photos' and (storage.foldername(name))[1] = auth.uid()::text);
+  using (bucket_id = 'community-photos'
+         and ((storage.foldername(name))[1] = auth.uid()::text or owner_id = auth.uid()::text));
 
 -- ---------- "Report this" from visitors ----------
 -- Signed-in people can flag a photo or comment. Only moderators (experts and editors) can read

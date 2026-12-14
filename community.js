@@ -101,9 +101,18 @@ const store = {
       writeDemo(DEMO_POSTS, all);
       return { id };
     }
-    const image_path = `${me.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
-    const up = await sb.storage.from(BUCKET).upload(image_path, blob, { contentType: "image/jpeg", cacheControl: "31536000" });
-    if (up.error) throw up.error;
+    // A random folder, so the photo's address doesn't contain the poster's user id (community.sql
+    // checks who uploaded it instead). A database that hasn't run that SQL yet only accepts the
+    // old "<user id>/..." name, so try that if the new one is refused.
+    let image_path = `${crypto.randomUUID()}/photo.jpg`;
+    const opts = { contentType: "image/jpeg", cacheControl: "31536000" };
+    let up = await sb.storage.from(BUCKET).upload(image_path, blob, opts);
+    if (up.error) {
+      const old = `${me.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+      const again = await sb.storage.from(BUCKET).upload(old, blob, opts);
+      if (again.error) throw up.error;
+      image_path = old;
+    }
     const { error } = await sb.from("posts").insert({ ...post, user_id: me.id, image_path });
     if (error) {
       await sb.storage.from(BUCKET).remove([image_path]); // don't leave an orphan photo behind

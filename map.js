@@ -71,7 +71,15 @@ const store = {
   // this browser as a data address instead.
   async uploadPhoto(blob) {
     if (demo) return new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(blob); });
-    const path = crypto.randomUUID() + ".jpg";
+    // report_photo_slot (report-extras.sql) hands out a one-time name, at most 6 an hour per
+    // connection. Before that SQL is run, make up a random name as before.
+    let name = crypto.randomUUID();
+    const slot = await sb.rpc("report_photo_slot");
+    if (!slot.error) { if (/^[0-9a-f-]{36}$/.test(slot.data)) name = slot.data; }
+    else if (!/report_photo_slot|PGRST202|42883/.test(slot.error.message + slot.error.code)) {
+      throw Object.assign(new Error(slot.error.message), { said: true });
+    }
+    const path = name + ".jpg";
     const { error } = await sb.storage.from("report-photos").upload(path, blob, { contentType: "image/jpeg" });
     if (error) throw error;
     return path;
@@ -1216,13 +1224,14 @@ form.addEventListener("submit", async (e) => {
     const file = form.photo.files[0];
     if (file) {
       try { report.photo_path = await store.uploadPhoto(await shrinkPhoto(file)); }
-      catch (err) { console.error(err); photoProblem = true; } // the report still goes, without the photo
+      catch (err) { console.error(err); photoProblem = (err && err.said && err.message) || true; } // the report still goes, without the photo
     }
     const dropped = await store.submit(report);
     const lost = [dropped.includes("photo_path") && "photo", dropped.includes("contact") && "email", dropped.includes("area_acres") && "acres"].filter(Boolean);
     $("report-extra-note").textContent = lost.length
       ? `Your ${lost.join(" and ").replace(/ and (?=.* and )/, ", ")} couldn't be saved yet (the site is still being set up), but the report itself was.`
-      : photoProblem ? "We couldn't attach your photo, so the report was sent without it." : "";
+      : photoProblem === true ? "We couldn't attach your photo, so the report was sent without it."
+      : photoProblem ? `Your report was sent without the photo. ${photoProblem}` : "";
     $("report-extra-note").hidden = !$("report-extra-note").textContent;
     form.reset();
     checklistSummary = "";

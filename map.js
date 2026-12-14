@@ -19,6 +19,7 @@ if (typeof L === "undefined") {
 }
 
 const COLORS = { invasive: "#c0392b", native: "#2a6fb0", unspecified: "#8a8a80", unsure: "#d89a1b" };
+const STAGES = { green: "Green, no plumes yet", flowering: "Flowering (purple or tan plumes)", seeds: "Fluffy seed heads", dead: "Dry brown stalks" };
 const LABELS = { invasive: "Invasive Phragmites", native: "Native Phragmites", unsure: "Not sure", unspecified: "Not identified to subspecies" };
 const SIZES = { single: "A few stems", small: "Under 10 m²", medium: "10–100 m²", large: "Over 100 m²" };
 const $ = (id) => document.getElementById(id);
@@ -37,7 +38,7 @@ const store = {
     // Rounded to 2 decimals (about 1 km) like the database's public_reports view, so demo mode
     // shows the same thing visitors would see.
     const r2 = (n) => Math.round(n * 100) / 100;
-    if (demo) return JSON.parse(localStorage.getItem(DEMO_KEY) || "[]").filter((r) => r.status !== "rejected")
+    if (demo) return JSON.parse(localStorage.getItem(DEMO_KEY) || "[]").filter((r) => r.status !== "rejected" && !r.private)
       .map((r) => ({ ...r, lat: r2(r.lat), lng: r2(r.lng) }));
     const { data, error } = await sb.from("public_reports").select("*");
     if (error) throw error;
@@ -54,7 +55,7 @@ const store = {
       return [];
     }
     // Grouped by the SQL file that adds them, since those columns arrive together.
-    const GROUPS = [["photo_path", "contact"], ["area_acres"]];
+    const GROUPS = [["photo_path", "contact"], ["area_acres"], ["plant_stage", "landowner", "private"]];
     const row = { ...r }, dropped = [];
     for (;;) {
       const { error } = await sb.from("reports").insert(row);
@@ -64,7 +65,10 @@ const store = {
       if (!left.length || !(error.code === "PGRST204" || left.flat().some((k) => msg.includes(k)))) throw error;
       // Leave out the group whose column the database named, or every optional one if it named none.
       const named = left.filter((g) => g.some((k) => msg.includes(`'${k}'`)));
-      for (const k of (named.length ? named : left).flat()) if (k in row) { delete row[k]; dropped.push(k); }
+      const drop = (named.length ? named : left).flat();
+      // Never publish a report someone asked to keep private just because the database is older.
+      if (row.private && drop.includes("private")) throw { code: "NO_PRIVATE" };
+      for (const k of drop) if (k in row) { delete row[k]; dropped.push(k); }
     }
   },
   // Saves a report photo (already re-drawn as a JPEG) and returns its path. Demo mode keeps it in
@@ -631,6 +635,7 @@ function addReport(r) {
   el.appendChild(h);
   row(el, "Date", r.observed_on);
   row(el, "Size", (SIZES[r.patch_size] || r.patch_size) + (r.area_acres ? ` · about ${acresText(r.area_acres)}` : ""));
+  if (r.plant_stage) row(el, "Looked like", STAGES[r.plant_stage] || r.plant_stage);
   if (r.notes) row(el, "Notes", r.notes);
   if (r.expert_note) row(el, "Expert note", r.expert_note);
   el.appendChild(googleLink(r.lat, r.lng));
@@ -1098,7 +1103,33 @@ function setPin(latlng) {
     if (phoneLayout()) showHint("Pin placed. Scroll down to fill in the details.", 5000);
   }
   $("pick-info").textContent = `Your orange “Your sighting” pin is placed (${lat.toFixed(4)}, ${lng.toFixed(4)}). Drag it, or click somewhere else on the map, to move it.`;
+  showAlreadyNearby(latlng);
   return true;
+}
+
+// Before sending, say if this patch may already be on the map, so people can add a check to that
+// record instead (or report anyway: a new report shows the patch is still there). Community
+// reports are shown rounded to about 1 km, so they count within 1 km and are marked approximate.
+const NEAR_M = 150;
+function showAlreadyNearby(latlng) {
+  const box = $("pin-nearby");
+  if (!box) return;
+  const near = markers.map((x) => {
+    const ll = x.m.getLatLng();
+    return { x, d: distanceKm(latlng.lat, latlng.lng, ll.lat, ll.lng) * 1000 };
+  }).filter((r) => r.d <= (r.x.rec.source === "Community report" ? 1000 : NEAR_M)).sort((a, b) => a.d - b.d);
+  box.textContent = "";
+  box.hidden = !near.length;
+  if (!near.length) return;
+  const c = near[0], community = c.x.rec.source === "Community report";
+  const what = [c.x.rec.source, c.x.rec.date && String(c.x.rec.date).slice(0, 4), LABELS[c.x.cat]].filter(Boolean).join(", ");
+  box.append(`Already on the map near here: ${near.length === 1 ? "1 record" : near.length + " records"}. The closest is ` +
+    (community ? `a community report within about 1 km (${what}). ` : `${Math.round(c.d)} m away (${what}). `) +
+    "If it's the same patch, you can add a check to that record instead, or still send this report: it shows the patch is still there. ");
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "link-btn"; b.textContent = "Show it";
+  b.addEventListener("click", () => { map.setView(c.x.m.getLatLng(), Math.max(map.getZoom(), 16)); c.x.m.openPopup(); });
+  box.append(b);
 }
 
 // While a pin form is open, clicks go to the map, not to the record dots under them: on the
@@ -1198,6 +1229,12 @@ $("gps-btn").addEventListener("click", () => {
   );
 });
 
+// "Keep it off the public map" is offered to landowners.
+form.landowner.addEventListener("change", () => {
+  $("private-row").hidden = !form.landowner.checked;
+  if (!form.landowner.checked) form.private.checked = false;
+});
+
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (form.website.value) return; // spam trap
@@ -1211,6 +1248,10 @@ form.addEventListener("submit", async (e) => {
     notes: [form.notes.value.trim(), checklistSummary].filter(Boolean).join("\n").slice(0, 1000) || null,
     reporter: form.reporter.value.trim() || null,
   };
+  // Optional extras: sent only when used, so an older database still takes the report.
+  if (form.plant_stage.value) report.plant_stage = form.plant_stage.value;
+  if (form.landowner.checked) report.landowner = true;
+  if (form.landowner.checked && form.private.checked) report.private = true;
   const acres = Number(form.area_acres.value);
   if (form.area_acres.value !== "" && !(acres > 0 && acres <= 100000)) { $("form-msg").textContent = "Acres should be a number above 0, like 0.5 or 3. Or leave it blank."; return; }
   if (acres) report.area_acres = acres;
@@ -1227,13 +1268,17 @@ form.addEventListener("submit", async (e) => {
       catch (err) { console.error(err); photoProblem = (err && err.said && err.message) || true; } // the report still goes, without the photo
     }
     const dropped = await store.submit(report);
-    const lost = [dropped.includes("photo_path") && "photo", dropped.includes("contact") && "email", dropped.includes("area_acres") && "acres"].filter(Boolean);
+    const lost = [dropped.includes("photo_path") && "photo", dropped.includes("contact") && "email", dropped.includes("area_acres") && "acres",
+      dropped.includes("plant_stage") && "plant stage"].filter(Boolean);
     $("report-extra-note").textContent = lost.length
       ? `Your ${lost.join(" and ").replace(/ and (?=.* and )/, ", ")} couldn't be saved yet (the site is still being set up), but the report itself was.`
       : photoProblem === true ? "We couldn't attach your photo, so the report was sent without it."
       : photoProblem ? `Your report was sent without the photo. ${photoProblem}` : "";
+    if (report.private) $("report-extra-note").textContent = ("It stays off the public map: only our experts see it. " + $("report-extra-note").textContent).trim();
     $("report-extra-note").hidden = !$("report-extra-note").textContent;
     form.reset();
+    $("private-row").hidden = true;
+    $("pin-nearby").hidden = true;
     checklistSummary = "";
     if (idHelper) idHelper.reset();
     clearPhoto();
@@ -1246,7 +1291,9 @@ form.addEventListener("submit", async (e) => {
     if (!$("expert-section").hidden) renderQueue(); // an expert sees their own new report in the queue
   } catch (err) {
     console.error(err);
-    $("form-msg").textContent = /Too many/.test(err && err.message) ? err.message : "Couldn't save your report. Please try again.";
+    $("form-msg").textContent = err && err.code === "NO_PRIVATE"
+      ? "Keeping a report off the public map isn't switched on yet (the site is still being set up). Untick that box to send it now, or try again later."
+      : /Too many/.test(err && err.message) ? err.message : "Couldn't save your report. Please try again.";
   } finally {
     submitBtn.disabled = false;
   }
@@ -1344,6 +1391,8 @@ async function renderQueue() {
     row(box, "Guess", LABELS[r.id_guess === "unsure" ? "unsure" : r.id_guess]);
     row(box, "Seen", `${r.observed_on} at ${(+r.lat).toFixed(4)}, ${(+r.lng).toFixed(4)}`);
     row(box, "Size", SIZES[r.patch_size] || r.patch_size || "not given");
+    if (r.plant_stage) row(box, "Looked like", STAGES[r.plant_stage] || r.plant_stage);
+    if (r.landowner || r.private) row(box, "Reporter", [r.landowner && "owns or manages this land", r.private && "asked to keep it off the public map"].filter(Boolean).join("; "));
     if (r.notes) row(box, "Notes", r.notes);
     if (r.photo_path || r.contact) row(box, "Extras", [r.photo_path && "photo attached", r.contact && "reporter left an email"].filter(Boolean).join(", ") + " (see the review dashboard)");
     const note = document.createElement("input");

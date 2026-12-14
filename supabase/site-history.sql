@@ -18,12 +18,13 @@ alter table public.reports drop constraint if exists reports_area_acres_check;
 alter table public.reports add constraint reports_area_acres_check
   check (area_acres is null or (area_acres > 0 and area_acres <= 100000));
 
--- The public view gets the new column (at the end; schema.sql defines the same view the same way).
+-- The public view gets the new column (at the end; schema.sql defines the same view the same way,
+-- and adds the columns it needs, so either file can be re-run).
 create or replace view public.public_reports as
   select id, round(lat::numeric, 2)::float8 as lat, round(lng::numeric, 2)::float8 as lng,
-         observed_on, id_guess, patch_size, notes, status, expert_note, created_at, area_acres
+         observed_on, id_guess, patch_size, notes, status, expert_note, created_at, area_acres, plant_stage
   from public.reports
-  where status <> 'rejected';
+  where status <> 'rejected' and not private;
 grant select on public.public_reports to anon, authenticated;
 revoke insert, update, delete, truncate, references, trigger on public.public_reports from anon, authenticated;
 

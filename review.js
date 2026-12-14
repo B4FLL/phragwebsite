@@ -13,6 +13,7 @@
   const DUP_KM = 0.1;      // two reports this close may be the same patch
   const GUESS = { invasive: "Invasive", native: "Native", unsure: "Not sure" };
   const SIZES = { single: "A few stems", small: "Under 10 m²", medium: "10–100 m²", large: "Over 100 m²" };
+  const STAGES = { green: "Green, no plumes yet", flowering: "Flowering (purple or tan plumes)", seeds: "Fluffy seed heads", dead: "Dry brown stalks" };
   const DONE = { verified: "verified", rejected: "rejected", unverified: "returned to review" };
   const QUICK_NOTES = [
     "Confirmed on site.",
@@ -228,8 +229,10 @@
     facts.textContent = "";
     const fact = (label, ...value) => facts.append(el("dt", {}, label), el("dd", {}, ...value));
     fact("Patch size", (SIZES[r.patch_size] || r.patch_size) + (r.area_acres ? ` · about ${Number(r.area_acres).toLocaleString(undefined, { maximumFractionDigits: 2 })} acre${Number(r.area_acres) === 1 ? "" : "s"}` : ""));
+    if (r.plant_stage) fact("Looked like", STAGES[r.plant_stage] || r.plant_stage);
     fact("Notes", r.notes || "None");
-    fact("Reported by", r.reporter || "No name given");
+    fact("Reported by", (r.reporter || "No name given") + (r.landowner ? " · owns or manages this land" : ""));
+    if (r.private) fact("Public map", "Hidden: the landowner asked to keep it off the public map. Don't share the exact spot.");
     // Email given by the reporter (only experts can read it). Opens a ready-to-send email.
     if (r.contact) {
       const subject = `Your Phragmites report from ${r.observed_on}`;
@@ -461,7 +464,8 @@
 
   // ---------- Spreadsheet ----------
   const COLUMNS = ["id", "current_status", "decision", "expert_note", "observed_on", "reporter_guess", "patch_size",
-    "notes", "reporter", "latitude", "longitude", "map_link", "filed_at", "public_records_within_1km", "possible_duplicate"];
+    "notes", "reporter", "latitude", "longitude", "map_link", "filed_at", "public_records_within_1km", "possible_duplicate",
+    "plant_stage", "landowner", "private"];
 
   function sheetRows(list) {
     return list.map((r) => ({
@@ -471,6 +475,7 @@
       map_link: `https://www.google.com/maps/search/?api=1&query=${+r.lat},${+r.lng}`,
       filed_at: r.created_at || "", public_records_within_1km: nearRecords(r).length,
       possible_duplicate: twins(r).length ? "yes" : "",
+      plant_stage: STAGES[r.plant_stage] || r.plant_stage || "", landowner: r.landowner ? "yes" : "", private: r.private ? "yes" : "",
     }));
   }
 
@@ -493,9 +498,12 @@
     "occurrenceRemarks", "organismQuantity", "organismQuantityType", "recordedBy", "institutionCode", "datasetName", "modified"];
   const DWC_NAME = { invasive: ["Phragmites australis subsp. australis", "subspecies"], native: ["Phragmites australis subsp. americanus", "subspecies"], unsure: ["Phragmites australis", "species"] };
   function exportDarwinCore() {
-    const list = reports.filter((r) => r.status === "verified");
-    if (!list.length) { toast("There are no verified reports to share yet."); return; }
-    if (!confirm(`Download ${list.length} verified report${list.length === 1 ? "" : "s"} in Darwin Core?\n\nThe file has exact locations (no names or emails). Share it only with agencies that need them.`)) return;
+    // Reports a landowner asked to keep off the public map stay out of shared files too.
+    const list = reports.filter((r) => r.status === "verified" && !r.private);
+    const kept = reports.filter((r) => r.status === "verified" && r.private).length;
+    const keptNote = kept ? `\n\n${kept} private landowner report${kept === 1 ? " is" : "s are"} left out.` : "";
+    if (!list.length) { toast("There are no verified reports to share yet." + (kept ? " Private landowner reports are left out." : "")); return; }
+    if (!confirm(`Download ${list.length} verified report${list.length === 1 ? "" : "s"} in Darwin Core?\n\nThe file has exact locations (no names or emails). Share it only with agencies that need them.${keptNote}`)) return;
     const rows = list.map((r) => {
       const [name, rank] = DWC_NAME[r.id_guess] || DWC_NAME.unsure;
       return {

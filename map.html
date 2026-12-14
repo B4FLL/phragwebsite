@@ -98,6 +98,7 @@
         <button id="pick-btn" class="button small-btn" type="button">Place a pin on the map</button>
         <form id="report-form" hidden>
           <p id="pick-info" class="small"></p>
+          <p id="pin-nearby" class="pin-nearby small" hidden></p>
           <button id="gps-btn" type="button" class="link-btn">Use my current location</button>
           <button id="center-btn" type="button" class="link-btn" title="Move the map with the arrow keys or the search box first">Pin the center of the map</button>
 
@@ -123,6 +124,15 @@
               <option value="large">Large stand: bigger than a classroom (over 100 m²)</option>
             </select>
           </label>
+          <label>What do the plants look like now? (optional)
+            <select name="plant_stage">
+              <option value="">Not sure</option>
+              <option value="green">Green and growing, no plumes yet</option>
+              <option value="flowering">Purple or tan plumes (flowering, mid to late summer)</option>
+              <option value="seeds">Fluffy grey seed heads (fall)</option>
+              <option value="dead">Dry brown stalks (winter)</option>
+            </select>
+          </label>
           <label>About how many acres? (optional)
             <input type="number" name="area_acres" min="0.01" max="100000" step="any" inputmode="decimal">
           </label>
@@ -142,6 +152,8 @@
             <input type="email" name="contact" maxlength="200" autocomplete="email">
           </label>
           <p class="small">So an expert can ask you about this report, for example for a better photo. Only our experts see it, and it's deleted with the report. Under 13? Leave it blank.</p>
+          <label class="check-row"><input type="checkbox" name="landowner"> <span>I own or manage this land</span></label>
+          <label class="check-row" id="private-row" hidden><input type="checkbox" name="private"> <span>Keep this report off the public map. Only our experts will see it, so they can help you.</span></label>
           <!-- Spam trap: real people never fill this in. -->
           <input type="text" name="website" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
           <p class="small">Public maps show locations rounded to about 1 km to protect private land.</p>

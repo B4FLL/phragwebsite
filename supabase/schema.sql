@@ -49,14 +49,23 @@ create policy "experts see own row" on public.experts
 -- Optional size in acres (its limits are set in site-history.sql). Here too so the view below
 -- can list it, and so re-running this file doesn't try to drop it from the view.
 alter table public.reports add column if not exists area_acres numeric;
+-- From the report form (all optional): what the plants look like now, whether the reporter owns or
+-- manages the land, and whether they asked to keep it off the public map. Private reports are
+-- left out of the view below, so only experts see them. The landowner flag is never public.
+alter table public.reports add column if not exists plant_stage text;
+alter table public.reports drop constraint if exists reports_plant_stage_check;
+alter table public.reports add constraint reports_plant_stage_check
+  check (plant_stage is null or plant_stage in ('green', 'flowering', 'seeds', 'dead'));
+alter table public.reports add column if not exists landowner boolean not null default false;
+alter table public.reports add column if not exists private boolean not null default false;
 
 -- Public map reads this view: coordinates rounded to 2 decimals (~1 km) to
 -- protect private land, and rejected reports are hidden.
 create or replace view public.public_reports as
   select id, round(lat::numeric, 2)::float8 as lat, round(lng::numeric, 2)::float8 as lng,
-         observed_on, id_guess, patch_size, notes, status, expert_note, created_at, area_acres
+         observed_on, id_guess, patch_size, notes, status, expert_note, created_at, area_acres, plant_stage
   from public.reports
-  where status <> 'rejected';
+  where status <> 'rejected' and not private;
 
 grant select on public.public_reports to anon, authenticated;
 -- Views are for reading only. Supabase gives visitors every right on new tables and views by

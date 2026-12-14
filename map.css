@@ -39,6 +39,9 @@
 .small { font-size: 0.85rem; color: var(--muted); margin: 6px 0; }
 .muted-line { margin: 0; color: var(--muted); font-size: 0.9rem; }
 .hp { position: absolute; left: -9999px; }
+.panel .check-row { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; }
+.check-row input { margin-top: 3px; }
+.pin-nearby { background: #fff8e6; border: 1px solid #e6cf8f; border-radius: 6px; padding: 8px 10px; }
 
 .small-btn { margin-top: 6px; padding: 9px 16px; border: 0; font: inherit; font-weight: 600; cursor: pointer; }
 .link-btn { background: none; border: 0; color: var(--green); text-decoration: underline; cursor: pointer; font: inherit; font-size: 0.9rem; padding: 6px 4px; }

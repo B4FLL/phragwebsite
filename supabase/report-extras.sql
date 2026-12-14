@@ -1,4 +1,4 @@
--- Extras for map sighting reports: an optional photo and an optional contact email.
+-- Extras for map sighting reports: an optional photo, an optional contact email, and the reporter's private status link.
 -- Run AFTER schema.sql and members.sql (it uses is_expert() from members.sql). Safe to run more than once.
 --
 -- Supabase > SQL Editor > New query > paste > Run.
@@ -22,6 +22,54 @@ alter table public.reports add constraint reports_photo_path_check
 alter table public.reports drop constraint if exists reports_contact_check;
 alter table public.reports add constraint reports_contact_check
   check (contact is null or (char_length(contact) <= 200 and contact ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$'));
+
+-- ---------- Private status link for the reporter ----------
+-- When a report is sent, the reporter's browser makes a random key (a UUID), sends it with the report and
+-- keeps it (plus a private link, map.html#my-report=<key>). Only a SHA-256 hash of the key is stored, so
+-- nobody reading the table (experts included) can rebuild the link. report_status() takes keys and
+-- returns just the status, the decision date and the expert note of the matching reports: no location,
+-- name or email. A key is 122 random bits, so guessing one isn't practical.
+alter table public.reports add column if not exists status_key text;
+alter table public.reports drop constraint if exists reports_status_key_check;
+alter table public.reports add constraint reports_status_key_check
+  check (status_key is null or status_key ~ '^[0-9a-f]{64}$');
+create index if not exists reports_status_key on public.reports (status_key) where status_key is not null;
+
+-- Hash the key on the way in (it must be a random UUID, not a ready-made hash) and never let it change.
+create or replace function public.hash_status_key() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'UPDATE' then
+    new.status_key := old.status_key;
+  elsif new.status_key is not null then
+    if new.status_key !~ '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' then
+      raise exception 'That status key isn''t valid.';
+    end if;
+    new.status_key := encode(sha256(convert_to(new.status_key, 'UTF8')), 'hex');
+  end if;
+  return new;
+end $$;
+revoke execute on function public.hash_status_key() from public, anon, authenticated;
+drop trigger if exists reports_hash_status_key on public.reports;
+create trigger reports_hash_status_key before insert or update on public.reports
+  for each row execute function public.hash_status_key();
+
+create or replace function public.report_status(p_keys text[])
+returns table (key text, status text, decided_at timestamptz, observed_on date, expert_note text)
+language plpgsql stable security definer set search_path = public as $$
+#variable_conflict use_column
+begin
+  if coalesce(array_length(p_keys, 1), 0) > 50 then
+    raise exception 'Ask about at most 50 reports at a time.';
+  end if;
+  return query
+    select k.k, r.status, r.decided_at, r.observed_on, r.expert_note
+    from unnest(p_keys) as k(k)
+    join public.reports r on r.status_key = encode(sha256(convert_to(k.k, 'UTF8')), 'hex')
+    where k.k ~ '^[0-9a-f-]{36}$';
+end $$;
+revoke execute on function public.report_status(text[]) from public;
+grant execute on function public.report_status(text[]) to anon, authenticated;
 
 -- ---------- Photo storage ----------
 -- Private, JPEG only (the site re-draws every photo as a JPEG, which also strips hidden location data),

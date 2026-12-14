@@ -43,7 +43,7 @@
         const all = readDemo();
         const r = all.find((x) => x.id === id);
         if (!r || r.status !== fromStatus) throw { code: "STALE" };
-        Object.assign(r, { status, expert_note: note });
+        Object.assign(r, { status, expert_note: note, decided_at: status === "unverified" ? null : new Date().toISOString() });
         localStorage.setItem(DEMO_KEY, JSON.stringify(all));
         return;
       }

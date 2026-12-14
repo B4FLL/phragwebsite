@@ -247,3 +247,18 @@
   padding: 10px 14px; border-radius: 10px; background: #fff; border: 2px solid #c0392b; box-shadow: 0 4px 14px rgba(0,0,0,.25); font-size: 0.9rem; font-weight: 600; color: #7a1d12; }
 .nearby-alert .link-btn { font-weight: 600; }
 .map-wrap.full .nearby-alert { top: 72px; }
+
+/* Private status link, "Your reports", and the calendar reminder (map.js). */
+.report-link { margin: 8px 0 4px; padding-top: 8px; border-top: 1px solid #cfe0d4; }
+.copy-row { display: flex; gap: 6px; align-items: center; }
+.copy-row input { flex: 1; min-width: 0; font: inherit; font-size: 0.85rem; padding: 7px 8px; }
+.copy-row .small-btn { margin-top: 0; }
+.my-reports-news { background: #eef5f0; border: 1px solid var(--green); border-radius: 6px; padding: 8px 10px; font-weight: 600; }
+.my-reports-list { list-style: none; margin: 0; padding: 0; }
+.my-report { border-left: 4px solid #d89a1b; padding: 4px 0 6px 10px; margin-bottom: 8px; font-size: 0.92rem; }
+.my-report.verified { border-left-color: #1f3d2b; }
+.my-report.rejected, .my-report.gone { border-left-color: #8a8a80; }
+.my-report-new { background: #c0392b; color: #fff; border-radius: 4px; padding: 0 6px; font-size: 0.78rem; font-weight: 700; }
+.site-remind { background: #eef5f0; border: 1px solid var(--green); border-radius: 8px; padding: 10px 12px; scroll-margin-top: 80px; }
+.remind-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.remind-actions .small-btn { margin-top: 0; }

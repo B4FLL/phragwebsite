@@ -1,0 +1,42 @@
+# Emails the team (everyone watching this repository on GitHub) when team members changed the
+# website: page edits, member changes, deleted reports, hidden posts, blocks. Every hour it asks the
+# database for counts only (scripts/activity-alert.py) and, if something happened, comments on the
+# "Website activity alerts" issue. Names stay on the website's Activity log, since this repo is public.
+# Run it by hand any time: GitHub > Actions > "Activity alerts" > Run workflow.
+name: Activity alerts
+
+on:
+  schedule:
+    - cron: "41 * * * *"   # every hour
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+concurrency:
+  group: activity-alerts
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read the public connection values from config.js
+        id: cfg
+        run: |
+          url=$(grep -oP 'supabaseUrl:\s*"\K[^"]+' config.js)
+          key=$(grep -oP 'supabaseKey:\s*"\K[^"]+' config.js)
+          if [ -z "$url" ] || [ -z "$key" ]; then echo "config.js has no Supabase values"; exit 1; fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+
+      - name: Check for activity and post an alert
+        env:
+          SUPABASE_URL: ${{ steps.cfg.outputs.url }}
+          SUPABASE_KEY: ${{ steps.cfg.outputs.key }}
+          GITHUB_TOKEN: ${{ github.token }}
+          SITE_URL: https://b4fll.github.io/phragwebsite
+        run: python3 scripts/activity-alert.py

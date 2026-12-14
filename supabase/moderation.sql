@@ -353,7 +353,8 @@ create or replace function public.community_upload_ok() returns boolean
 language sql stable security definer set search_path = public as $$
   select auth.uid() is not null and not public.is_blocked(auth.uid())
      and (select count(*) from storage.objects
-          where bucket_id = 'community-photos' and name like auth.uid()::text || '/%'
+          where bucket_id = 'community-photos'
+            and (owner_id = auth.uid()::text or name like auth.uid()::text || '/%')
             and created_at > now() - interval '1 hour') < 20;
 $$;
 revoke execute on function public.community_upload_ok() from public, anon;
@@ -362,5 +363,5 @@ grant execute on function public.community_upload_ok() to authenticated;
 drop policy if exists "members upload own community photos" on storage.objects;
 create policy "members upload own community photos" on storage.objects
   for insert to authenticated
-  with check (bucket_id = 'community-photos' and (storage.foldername(name))[1] = auth.uid()::text
+  with check (bucket_id = 'community-photos' and name ~ '^[0-9a-f-]{36}/photo\.jpg$'
               and public.community_upload_ok());

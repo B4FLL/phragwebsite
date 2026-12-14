@@ -184,10 +184,12 @@ On the Neighborhood page, experts and editors see a **Hidden items** panel (insi
 
 ## Automatic jobs (GitHub Actions)
 
-Two jobs run on GitHub's servers with nobody online. Check them under the repository's **Actions** tab. To run one now: pick it, then **Run workflow**.
+Three jobs run on GitHub's servers with nobody online. Check them under the repository's **Actions** tab. To run one now: pick it, then **Run workflow**.
 
 - **Refresh map data** (`.github/workflows/refresh-data.yml`): every Monday it re-downloads the iNaturalist and GBIF records and commits them if they changed. Each download is tried up to 3 times, and the push is retried if someone changed `main` meanwhile. If the new data looks wrong (too few records) it stops and publishes nothing.
 - **Keep database awake** (`.github/workflows/keep-database-awake.yml`): twice a week it asks Supabase for one row so the free plan doesn't pause the project after a quiet week. If the project is ever paused, this job fails and GitHub emails the repository admins. Restore the project from the Supabase dashboard.
+
+- **Activity alerts** (`.github/workflows/activity-alerts.yml`, `scripts/activity-alert.py`): every hour it asks the database what team members changed (`activity_digest()` in `supabase/members.sql`). If anything worth checking happened (page edits, members added or removed, reports deleted, photos hidden, accounts blocked, or an unusual amount of routine work), it comments on the **Website activity alerts** issue, and GitHub emails everyone watching the repository. **To get the emails:** on the repository page, **Watch > All Activity** (or **Custom > Issues**), and make sure email notifications are on in your GitHub settings. The comments show counts only, because the repository is public; who did what is on **My account > Activity log**. The first run creates the issue; keep it open.
 
 GitHub switches scheduled jobs off after 60 days with no activity in the repository. The weekly data commits count as activity, so this shouldn't happen while the refresh job is working.
 
@@ -227,6 +229,9 @@ A signed-in editor, expert or moderator could misuse their access, or their acco
 - **Experts' reports.** Experts can only change a report's status and note. The database records who decided and when, whatever the browser sends. Deleting for good waits 7 days after the rejection.
 - **Moderators.** Whoever hides something is recorded as the person signed in. Dismissed reports are kept as resolved, not deleted. At most 10 blocks an hour, and someone who lost a team role in the last 7 days can't be blocked (ask an owner). Each look at posters' emails is logged.
 - **Automatic hiding** counts reports only from accounts at least a day old, and never hides posts by team members or experts.
+- **Alerts.** Every hour, team activity is summed up (counts only) on the GitHub issue **Website activity alerts**, which emails everyone watching the repository (see "Automatic jobs").
+- **Photo addresses.** New Neighborhood photos are stored under a random folder name, not the poster's account id; who uploaded a photo comes from Supabase's own record, and a post can only use a photo its poster uploaded.
+- **Report photos.** Besides 60 an hour for the whole site, one connection can attach at most 6 photos an hour: the site first asks `report_photo_slot()` for a one-time name (valid for 30 minutes), and storage accepts only such names.
 - **Read-only views.** The public views (`public_reports`, `public_posts` and others) can't be written to.
 
 **Supabase settings to check** (**Authentication > Sign In / Providers** and **Email**): keep **Confirm email** on (roles and requests need a confirmed email), keep **Allow anonymous sign-ins** off, and keep **Secure email change** on.

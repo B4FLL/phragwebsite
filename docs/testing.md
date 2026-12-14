@@ -33,6 +33,7 @@ The site has no automated test suite. Changes are checked by hand or with one-of
 | 2026-12-13 | Neighborhood moderation: new members' photos wait for approval, auto-hide after 3 reports, moderator number on My account, blocking, emails for experts and editors | [evidence/moderation.md](evidence/moderation.md) |
 | 2026-12-13 | Quick wins: KML and Shapefile downloads, Darwin Core export, "Not sure which kind?" checklist, This time of year, Measure an area with cost estimates | [evidence/quick-wins.md](evidence/quick-wins.md) |
 | 2026-12-13 | Insider safeguards: owners, activity log, read-only views, limits and stamps for editors, experts and moderators | [evidence/insider-abuse.md](evidence/insider-abuse.md) |
+| 2026-12-14 | Remaining gaps: random Neighborhood photo names, per-connection report photo limit, hourly activity alerts by GitHub email | [evidence/remaining-gaps.md](evidence/remaining-gaps.md) |
 
 Screenshots used by the evidence files are in [testing/](testing/). To add an entry, create `evidence/<fix-name>.md` and add a row above.
 

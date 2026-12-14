@@ -39,11 +39,49 @@ language sql stable security definer set search_path = '' as $$
 $$;
 grant execute on function public.report_photo_quota_ok() to anon, authenticated;
 
+-- Per connection too, so one person can't use up the whole hour's quota: the website first asks
+-- report_photo_slot() for a one-time name (at most 6 an hour per connection, judged by the same
+-- secret-mixed hash as reports, kept 2 hours), and storage accepts only a name handed out in the
+-- last 30 minutes. Each name works once, because uploads can't overwrite.
+create table if not exists public.report_photo_slots (
+  name       text primary key check (name ~ '^[0-9a-f-]{36}$'),
+  conn_hash  text,
+  created_at timestamptz not null default now()
+);
+alter table public.report_photo_slots enable row level security;   -- no policies: functions only
+revoke all on public.report_photo_slots from anon, authenticated;
+
+create or replace function public.report_photo_slot() returns text
+language plpgsql volatile security definer set search_path = public as $$
+declare v_hash text := public.connection_hash('report-photos'); v_name text := gen_random_uuid()::text;
+begin
+  delete from public.report_photo_slots where created_at < now() - interval '2 hours';
+  if (select count(*) from public.report_photo_slots where conn_hash = v_hash and created_at > now() - interval '1 hour') >= 6 then
+    raise exception 'You''ve attached a lot of photos in the last hour. Please wait a while before adding more.';
+  end if;
+  if not public.report_photo_quota_ok() then
+    raise exception 'A lot of photos were sent in the last hour. Please wait a while before adding more.';
+  end if;
+  insert into public.report_photo_slots (name, conn_hash) values (v_name, v_hash);
+  return v_name;
+end $$;
+revoke execute on function public.report_photo_slot() from public;
+grant execute on function public.report_photo_slot() to anon, authenticated;
+
+create or replace function public.report_photo_slot_ok(p_name text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.report_photo_slots
+                 where name || '.jpg' = p_name and created_at > now() - interval '30 minutes');
+$$;
+revoke execute on function public.report_photo_slot_ok(text) from public;
+grant execute on function public.report_photo_slot_ok(text) to anon, authenticated;
+
 drop policy if exists "anyone uploads a report photo" on storage.objects;
 create policy "anyone uploads a report photo" on storage.objects
   for insert to anon, authenticated
   with check (bucket_id = 'report-photos'
               and name ~ '^[0-9a-f-]{36}\.jpg$'
+              and public.report_photo_slot_ok(name)
               and public.report_photo_quota_ok());
 
 drop policy if exists "experts read report photos" on storage.objects;

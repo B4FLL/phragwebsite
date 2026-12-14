@@ -17,7 +17,7 @@ Static site (no bundler, no package.json) hosted on GitHub Pages, backed by Supa
 ## Build, Test, and Development Commands
 - Serve locally (the map uses `fetch`, so don't open files directly): `python3 tests/serve.py` (port 8000; use it for the Playwright checks, since the plain `python3 -m http.server` drops connections under load), or VS Code Live Server.
 - Refresh data: `powershell -ExecutionPolicy Bypass -File scripts/fetch-inat.ps1` (and `fetch-gbif.ps1`).
-- CI: `.github/workflows/refresh-data.yml` (weekly, Windows, fails if record counts are too low) and `keep-database-awake.yml` (parses `config.js` with grep, so keep the `supabaseUrl: "..."` / `supabaseKey: "..."` format).
+- CI: `.github/workflows/refresh-data.yml` (weekly, Windows, fails if record counts are too low) and `keep-database-awake.yml` and `activity-alerts.yml` (hourly counts-only team activity alert on a GitHub issue via `scripts/activity-alert.py`; both parse `config.js` with grep, so keep the `supabaseUrl: "..."` / `supabaseKey: "..."` format).
 
 ## Coding Style & Naming Conventions
 No linter, formatter, or type checker is configured. Match existing style: plain ES (IIFEs, `async/await`), two-space indent, double quotes, explanatory header comments. Store only location, date, taxon and link for observation data (no photos or usernames). Plain-text editing only in CMS fields. Photos are re-encoded client-side to strip EXIF.

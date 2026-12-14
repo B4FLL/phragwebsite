@@ -292,12 +292,15 @@ delete from public.reports where reporter = 'TEST DATA' and notes like 'TEST REP
 **12-14 (Mac):**
 - Closed the three gaps left by the safeguards work: random Neighborhood photo names (no user id), a per-connection limit on report photos, and an hourly counts-only activity alert on a GitHub issue (GitHub emails watchers). Evidence: [evidence/remaining-gaps.md](evidence/remaining-gaps.md).
 
+- A friend on an iPhone (Brave) pressed **Start following me** and saw nothing: Start scrolled the page to the map, and the "location blocked" message appeared below the screen. Now problems show on screen with steps for the phone, a 15-second "no answer" message, sound unlocked by the tap, and the notification limits of iPhones explained, with a manifest for Add to Home Screen. Evidence: [evidence/nearby-iphone.md](evidence/nearby-iphone.md).
+
 ## 10. Traps already hit
 
 - **SQL order:** after re-running `schema` or `cms`, run `members` again. This was once left out of the instructions given to the user.
 - **Functions in views:** Postgres checks permission to run a function inside a view against the visitor. Revoking it made the public community views return 401. The fix was to put the expert check directly in the view.
 - **Re-runnable SQL:** the first scripts failed on a second run ("relation already exists"). Keep new SQL safe to re-run.
 - **Sign-in:** members once seemed to lose editing rights when they revisited the Members page. The shared role check, retry and cache in `auth.js` fixed it. Don't await Supabase calls inside `onAuthStateChange` in `login.js`.
+- **Scrolling away from a message:** on phones, `scrollIntoView` to the map on a button press hid the error that the same press produced below. Scroll only after success, and bring errors into view.
 - **Supabase default privileges:** anon and authenticated get every privilege on new tables, views and functions in `public`. A simple view owned by `postgres` is auto-updatable and skips row-level security, so visitors could change or delete rows through `public_*` views until the views were made read-only. Revoke on every new view and helper function.
 - **Editing with Git Bash `sed`:** on the team PC, a multi-line `sed` insert collapsed lines. Use a file-editing tool instead.
 

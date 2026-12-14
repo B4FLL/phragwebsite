@@ -37,6 +37,6 @@ The user pasted a wish list of features. Most of it already existed. They picked
     - the expert queue and review dashboard show the landowner details;
     - Darwin Core leaves out the private report.
   - **Fake older database:** a private report is not sent without its privacy, and a normal report goes through with the "plant stage couldn't be saved" note.
-- The full suite: SUITE_RESULT.
+- The full suite: all 29 `tests/*.check.js` files exit 0 (503 PASS lines; `mobile-menu.check.js` prints counts instead of PASS).
 
 Screenshot: `better-reporting-review.png`.

@@ -576,3 +576,9 @@ body:not(.editing) #experts p[data-edit]:empty { display: none; }
 .idh-result[data-guess="native"] { color: #1f5a92; }
 .id-helper .idh-use { justify-self: start; margin: 0; border: 0; font: inherit; font-weight: 600; cursor: pointer; }
 .idh-note { margin: 0; color: var(--muted); }
+
+/* "What to do first" guide on the Identify page. */
+.first-steps { max-width: var(--text-width); margin-top: 34px; padding: 18px 20px; background: #f3f7f1; border-left: 5px solid var(--green); border-radius: var(--radius); scroll-margin-top: 80px; }
+.first-steps h2 { margin-top: 0; }
+.first-steps h3 { margin: 18px 0 6px; font-size: 1.05rem; }
+.first-steps li { margin-bottom: 8px; }

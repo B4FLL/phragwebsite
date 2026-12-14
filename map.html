@@ -99,6 +99,7 @@
           <ul>
             <li>It shows on the map now as a large dot with a dashed ring, at a spot rounded to about 1 km.</li>
             <li>One of our volunteer experts will check it. When they do, the ring turns solid (verified) or the report is removed.</li>
+            <li>Wondering what to do next? See <a href="identify.html#first-steps">what to do first</a>: staying safe, who to tell, and what not to do.</li>
             <li>You don't need to do anything else. If the patch is on public land, you can also tell the land manager or your county's weed control office.</li>
           </ul>
           <div id="report-link-box" class="report-link" hidden>
@@ -293,6 +294,32 @@
         <label class="filter"><input type="checkbox" id="show-range" checked> <span class="ring"></span> <span>Grazing range (2 km around each herd)</span></label>
         <label class="filter"><input type="checkbox" id="show-old" checked> <span>Include records older than 5 years (shown faded)</span></label>
         <label class="filter"><input type="checkbox" id="show-gone" checked> <span>Include sites whose last check found none (shown hollow)</span></label>
+        <!-- County, year and status (map.js). County outlines: data/utah-counties.json. -->
+        <div class="filter-more">
+          <label>County
+            <select id="filter-county"><option value="">All counties</option></select>
+          </label>
+          <div class="filter-years">
+            <label>Seen from
+              <select id="filter-from"><option value="">Any year</option></select>
+            </label>
+            <label>to
+              <select id="filter-to"><option value="">Any year</option></select>
+            </label>
+          </div>
+          <label>Status
+            <select id="filter-status">
+              <option value="">Any</option>
+              <option value="verified">Verified by an expert (community reports)</option>
+              <option value="waiting">Waiting for an expert (community reports)</option>
+              <option value="treated">Treated</option>
+              <option value="gone">Last check found none</option>
+            </select>
+          </label>
+          <p class="small">Picking years also shows records older than 5 years; "Last check found none" also shows hollow sites. County lines are simplified, so a dot near a line may count for the next county. Downloads follow these filters.</p>
+          <p id="filter-count" class="filter-count small" role="status"></p>
+          <button id="filter-clear" class="link-btn" type="button" hidden>Clear county, year and status</button>
+        </div>
         <p id="filters-empty" class="filters-empty" role="status" hidden>All four kinds of record are unticked, so no Phragmites records are shown. Tick one above.</p>
         </details>
         <p class="small">Small dots are public records from <a href="https://www.inaturalist.org" target="_blank" rel="noopener">iNaturalist</a> and <a href="https://www.gbif.org" target="_blank" rel="noopener">GBIF</a> (museums, herbaria). Large dots are reports from this site; a solid outline means an expert verified it. Click any dot to see its history, add a check ("still there", "gone"), or log a treatment.</p>
@@ -361,7 +388,7 @@
         <button id="dl-geojson" class="link-btn" type="button">Download shown records (GeoJSON)</button><br>
         <button id="dl-kml" class="link-btn" type="button">Download shown records (KML, for Google Earth)</button><br>
         <button id="dl-shp" class="link-btn" type="button">Download shown records (Shapefile, for ArcGIS or QGIS)</button>
-        <p class="small">Downloads follow the checkboxes above. Each includes acres, the last check and any treatments. Records come from iNaturalist and GBIF (licensed per record; credit them if you reuse the data). Community report locations are rounded to about 1 km.</p>
+        <p class="small">Downloads follow the filters above (checkboxes, county, years and status). Each includes acres, the last check, any treatments and the county. Records come from iNaturalist and GBIF (licensed per record; credit them if you reuse the data). Community report locations are rounded to about 1 km.</p>
       </details>
 
       <!-- Only shown to signed-in experts (sign in on the Members page). -->

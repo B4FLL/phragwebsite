@@ -328,6 +328,26 @@
         <details class="disclaimer"><summary><strong>How old is this data?</strong></summary> Sightings can be years old. Phragmites may have spread, died back, or been treated since, and some sites were surveyed only once (for example a batch of records from 2009). Treat faded dots as leads to re-check, not current conditions. Not every patch is recorded, and no dot here is a confirmed location of invasive Phragmites unless an expert verified it.</details>
       </section>
 
+      <!-- Where cows could graze: the "Suitable for cows?" card on each dot and these two layers (grazing.js). -->
+      <section id="grazing-land">
+        <h2 class="sub">Where cows could graze</h2>
+        <p class="small">Click any Phragmites dot and open <strong>Suitable for cows?</strong> for our estimate of whether cows could graze it, and who to ask. These layers help find more places.</p>
+        <label class="filter"><input type="checkbox" id="show-owners"> <span>Who manages the land</span></label>
+        <ul id="owner-legend" class="owner-legend small" hidden>
+          <li><span class="swatch" style="background:#c2b88f"></span>State wildlife area</li>
+          <li><span class="swatch" style="background:#fee679"></span>Bureau of Land Management</li>
+          <li><span class="swatch" style="background:#73b2ff"></span>State trust land</li>
+          <li><span class="swatch" style="background:#adc9de"></span>Lake and river beds (state)</li>
+          <li><span class="swatch" style="background:#7fcca7"></span>National wildlife refuge</li>
+          <li><span class="swatch" style="background:#89cd66"></span>National forest</li>
+          <li><span class="swatch" style="background:#fdb46c"></span>Tribal land</li>
+          <li><span class="swatch" style="background:#caa6de"></span>National park</li>
+          <li><span class="swatch swatch-clear"></span>Private (left clear)</li>
+        </ul>
+        <label class="filter"><input type="checkbox" id="show-allotments"> <span>BLM grazing allotments (where cattle graze under permit)</span></label>
+        <p class="small">Layers from the Utah Trust Lands Administration (via UGRC) and the Bureau of Land Management. They show from about county zoom.</p>
+      </section>
+
       <section id="herd-panel">
         <h2 class="sub">Cow herds</h2>
         <p class="small">Herds added to this map for our digital herding idea. The number is how many invasive Phragmites records lie within 2 km of the herd. It counts sightings, not how much reed the herd could graze.</p>
@@ -446,6 +466,7 @@
   <script src="translate.js"></script>
   <script src="signin-bar.js"></script>
   <script src="map-export.js"></script>
+  <script src="grazing.js"></script>
   <script src="id-helper.js"></script>
   <script src="map.js"></script>
   <script src="area-tool.js"></script>

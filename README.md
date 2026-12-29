@@ -22,6 +22,7 @@ Website and Utah tracking map for our FIRST LEGO League innovation project on in
 - `nearby.js` – "Phragmites near me" on the map: follows your location while the page is open and alerts you near invasive Phragmites (load after `map.js`); `notify-sw.js` is the tiny service worker it uses to show notifications on phones
 - `area-tool.js` – "Measure an area" on the map: outline an area to see its acres, the records inside and rough costs (load after `map.js`)
 - `map-export.js` – builds the KML and Shapefile downloads on the map (load before `map.js`)
+- `grazing.js` – the **Suitable for cows?** box in every Phragmites popup and the **Where cows could graze** map layers (load before `map.js`; see "Is this suitable for cows?")
 - `supabase/site-history.sql` – re-visit checks and the treatment log on map dots, and acres on reports (run it after `members.sql`)
 - `supabase/moderation.sql` – Photo feed (Report Phragmites page) moderation: new members' photos wait for approval, 3 reports hide an item, blocking accounts, and posters' emails for experts and editors (run it after `community.sql`)
 - `supabase/access-requests.sql` – lets people ask for access and editors approve them and manage members from the website (run it after `members.sql`)
@@ -158,6 +159,34 @@ These need `supabase/moderation.sql` (run once, after `community.sql`). Until it
 - **Emails for moderators only.** Experts and editors see the sign-in email next to the name on every photo and comment, and in the moderation lists. Nobody else does: the email comes from the `author_emails()` function, which returns nothing to anyone else, and the public views never include it. The privacy page says so.
 - **Demo mode:** works in the browser too (`phragBlocked` holds blocks). To see what a new member sees, set `localStorage.phragDemoRole = "member"` and reload; remove it to be a moderator again.
 - **Not done yet:** a CAPTCHA on sign-up (Cloudflare Turnstile, free) for bots that make many accounts.
+
+## Is this suitable for cows? (grazing card)
+
+Like a listing on a rental site, but for cows: every Phragmites dot on the map has a **🐄 Suitable for cows?** box in its popup (`grazing.js`). Opening it gives a verdict, **Good candidate**, **Maybe: check first** or **Not suitable**, the reasons, and **Who to ask**.
+
+- **What it looks at:**
+  - **The kind:** invasive is good; native is "leave it"; not sure or not identified means check first.
+  - **Whether the last check found none.**
+  - **Who manages the land**, from Utah's land ownership map (Utah Trust Lands Administration, shared through UGRC):
+    - state wildlife management areas, BLM and state trust land count in its favor;
+    - refuges, national forests, lake and river beds, tribal and private land mean ask first;
+    - national parks, military land and road land are ruled out.
+  - **What the land is used for**, from Utah's Water Related Land Use map (2021): wetland or farmland counts in its favor, open water means it must be drained first, and town rules it out.
+  - **Inside a BLM grazing allotment.**
+  - **Pasture or hay fields within 3 km** (likely cattle nearby).
+  - **The nearest herd on our map** (within 50 km; within 15 km counts in its favor).
+  - **Patch size:** acres are turned into "enough for about N cows for a summer" at USU's 1.2 cow-months per acre over 3.5 months. Small patches mean check first, because fencing may cost more.
+  - **Herbicide or grazing logged in the site history:** herbicide in the last year means check the label.
+  - **The season:** about May to mid-September, before seed heads form.
+- **Verdict:** any ✗ makes it **Not suitable**. Otherwise **Good candidate** needs invasive, no "check first" reasons, and at least one land reason in its favor. Everything else is **Maybe**.
+- **It's an estimate.** The rules follow USU Extension's fact sheet (source [1] under "Does grazing work?": grazing suits places where water can be drained, cows can be fenced in and kept off native plants, and water quality is protected). Water depth, fencing and the owner's OK can only be checked on site, and the card says so.
+- **When it asks:** the three map services are asked only when someone opens the box, about that spot rounded to about 100 m (1 km for community reports, the same as their public spot). Answers are kept for the visit. If the land lookup fails, the card says so and offers **Try again**. The privacy page lists these services.
+- **Where cows could graze** (map panel): two layers, off by default.
+  - **Who manages the land:** the Utah ownership map, with a legend.
+  - **BLM grazing allotments:** land where cattle graze under permit.
+  - Both are pictures drawn by those agencies' servers (`gis.trustlands.utah.gov`, `gis.blm.gov`) and credited on the map.
+- **Changing the rules:** the land types and their wording are the `LAND` table near the top of `grazing.js`; the thresholds (`PASTURE_KM`, `AUM_PER_ACRE`, `HERD_NEAR_KM`…) are constants beside it. Only the Utah Division of Wildlife Resources and BLM Utah websites are linked under **Who to ask**; the other agencies' sites refused automated checks, so they're named without a link.
+- `tests/grazing-card.check.js` answers the map services with made-up data, so it never depends on them.
 
 ## Cow herds (digital herding)
 

@@ -301,6 +301,7 @@ delete from public.reports where reporter = 'TEST DATA' and notes like 'TEST REP
 **12-29 (Mac):**
 - Team feedback, part 1: the team section is now its own page, `team.html`, instead of the bottom of the home page (it felt lost when coming from the map). It keeps the same `data-edit` keys, so saved names, roles and the photo carry over with no database change. Every menu's Team link points to it, and `home.js` sends old `index.html#team` links there. Evidence: [evidence/team-page.md](evidence/team-page.md).
 - Team feedback, part 2: **Neighborhood** is now **Report Phragmites** (menu, page title, wording on sign-in, privacy and My account). Because the photo feed isn't the official report, the page opens with two buttons: **Put it on the map** (`map.html#report` opens the map's report form) and **Share a photo** (jumps to the feed). File names stay `community.*`. Evidence: [evidence/report-phragmites.md](evidence/report-phragmites.md).
+- Team feedback, part 3: **How it changes through the year** on the Identify page, with four photos of invasive Phragmites in Utah (green stand, plumes, seed heads, winter stalks) from iNaturalist under CC BY/CC0, credited under each. The report form's plant-stage choice links to them. Evidence: [evidence/life-stages.md](evidence/life-stages.md).
 
 ## 10. Traps already hit
 

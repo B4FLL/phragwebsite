@@ -415,14 +415,14 @@ const OLD_YEARS = 5;
 const cutoff = new Date(new Date().setFullYear(new Date().getFullYear() - OLD_YEARS)).toISOString().slice(0, 10);
 const isOld = (date) => !!date && date < cutoff; // ISO strings compare correctly, even a bare "2009"
 
-// Opened from a Neighborhood post ("View on map"): map.html?lat=..&lng=..&zoom=..
+// Opened from a shared photo on Report Phragmites ("View on map"): map.html?lat=..&lng=..&zoom=..
 const linked = new URLSearchParams(location.search);
 if (linked.has("lat") && linked.has("lng")) {
   const lat = parseFloat(linked.get("lat")), lng = parseFloat(linked.get("lng"));   // parseFloat("") is NaN, Number("") is 0
   if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) map.setView([lat, lng], Math.min(18, Number(linked.get("zoom")) || 13));
 }
 
-// Neighbor photos from the Neighborhood page, drawn as purple pins.
+// Neighbor photos from the Report Phragmites page, drawn as purple pins.
 const photoLayer = L.layerGroup().addTo(map);
 
 // Every marker is kept here so the filters can show/hide them without refetching.
@@ -1820,4 +1820,11 @@ const renderRejected = () => renderDecided({
 })();
 
 load().then(openLinkedSite);
+// map.html#report (the "Put it on the map" button on the Report Phragmites page) opens the report form. Last, so every
+// form's code (closeSiteForm, closeHerdForm) is ready.
+if (location.hash === "#report") {
+  history.replaceState(null, "", location.pathname + location.search);
+  $("pick-btn").click();
+  if (!phoneLayout()) $("pick-btn").closest("section").scrollIntoView({ block: "start" });
+}
 if (!openMyReportLink()) refreshMyReports();

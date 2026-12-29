@@ -58,7 +58,7 @@
 
 // "What we've done so far": live counts of reports, expert-checked reports, neighborhood photos and
 // herds. Each number shows only when it is above zero. Reads the same public views the map and
-// Neighborhood pages read, so no private data is involved. In demo mode it counts this browser's
+// Report Phragmites pages read, so no private data is involved. In demo mode it counts this browser's
 // demo data instead.
 (function () {
   const band = document.getElementById("impact");

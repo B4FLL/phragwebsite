@@ -103,3 +103,12 @@ select.chip { appearance: auto; }
 .report-form .button.danger { background: #a3281c; color: #fff; }
 .my-pending { margin: 12px 0; padding: 10px 14px; border-left: 3px solid var(--tan); background: var(--tint); border-radius: 0 8px 8px 0; }
 .my-pending h2.sub { margin: 0 0 4px; font-size: 1.05rem; }
+
+/* "Report Phragmites": the two ways to report, side by side (stacked on phones) */
+.report-ways { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0 28px; }
+.report-way { display: block; padding: 14px 16px; border: 2px solid var(--green, #1f3d2b); border-radius: 10px; background: #fff; color: inherit; text-decoration: none; }
+.report-way:hover, .report-way:focus-visible { background: #eef5ee; }
+.report-way strong { display: block; font-size: 1.1rem; color: var(--green, #1f3d2b); }
+.report-way span { display: block; margin-top: 2px; color: #444; }
+@media (max-width: 560px) { .report-ways { grid-template-columns: 1fr; } }
+#feed-start { scroll-margin-top: 80px; }

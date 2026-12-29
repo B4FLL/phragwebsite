@@ -298,6 +298,9 @@ delete from public.reports where reporter = 'TEST DATA' and notes like 'TEST REP
 - Reminders without email: reporters get a private status link and a **Your reports** box (keys kept in the browser, hashed in the database: `report_status()` in `report-extras.sql`); after a check or treatment, **Remind me to check this site again** makes a calendar file or a Google Calendar link; `map.html?site=<id>` opens a site. **New SQL: re-run `report-extras.sql`.** Evidence: [evidence/reminders.md](evidence/reminders.md).
 - Map filters: county (outlined, from the new static `data/utah-counties.json`), year range and status on the map, a county in every popup and download; **What to do first** on the Identify page (editable; experts should confirm the wording), linked from the map's thank-you panel. No SQL. Evidence: [evidence/map-filters.md](evidence/map-filters.md).
 
+**12-29 (Mac):**
+- Team feedback, part 1: the team section is now its own page, `team.html`, instead of the bottom of the home page (it felt lost when coming from the map). It keeps the same `data-edit` keys, so saved names, roles and the photo carry over with no database change. Every menu's Team link points to it, and `home.js` sends old `index.html#team` links there. Evidence: [evidence/team-page.md](evidence/team-page.md).
+
 ## 10. Traps already hit
 
 - **SQL order:** after re-running `schema` or `cms`, run `members` again. This was once left out of the instructions given to the user.

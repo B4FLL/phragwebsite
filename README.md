@@ -4,7 +4,8 @@ Website and Utah tracking map for our FIRST LEGO League innovation project on in
 
 ## Files
 
-- `index.html` – project story (Problem, Research, Solution, Experts, Team, Sources)
+- `index.html` – project story (Problem, Research, Solution, Experts, Sources)
+- `team.html` – **Our Team**: the team photo and member cards (its own page, so the menu's Team link opens it directly; old links to `index.html#team` are sent there by `home.js`)
 - `map.html`, `map.js`, `map.css` – Utah map, report form, expert verification
 - `home.js` - the home page's record counts (total, reported as the invasive kind, and seen in the last 5 years) and the small Utah map beside the title, both worked out from the files in `data/`; it also counts reports, verified reports, Neighborhood photos and herds for the "What we've done so far" band (hidden while every number is zero)
 - `404.html` - the "page not found" page. Its `<base href="/phragwebsite/">` line must change if the site moves to another address. It loads no database code; its account button says **My account** when the browser has a saved sign-in

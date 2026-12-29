@@ -117,7 +117,11 @@ const cookieOf = async (ctx) => ((await ctx.cookies()).find((c) => c.name === "g
       return { html: e.innerHTML, before: getComputedStyle(e, "::before").content };
     });
     ok("Editing: a box cleared with the keyboard shows its hint again", hint.html === "" && /Number/.test(hint.before), JSON.stringify(hint));
-    const team = await page.evaluate(() => [document.querySelector('[data-edit="member-1-name"]').dataset.hint, document.querySelector('[data-edit="member-1-role"]').dataset.hint]);
+    // The team cards live on team.html now; read their hints from that page's HTML.
+    const team = await page.evaluate(async () => {
+      const d = new DOMParser().parseFromString(await (await fetch("team.html")).text(), "text/html");
+      return [d.querySelector('[data-edit="member-1-name"]').dataset.hint, d.querySelector('[data-edit="member-1-role"]').dataset.hint];
+    });
     ok("Editing: team cards say which box is the name and which the role", team[0] === "Name" && /^Role/.test(team[1]), JSON.stringify(team));
     await page.click("text=+ Add another method row");
     const th = await page.evaluate(() => [...document.querySelectorAll("tbody[data-grow=compare] tr")].pop().querySelector("th").dataset.hint);

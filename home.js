@@ -1,6 +1,10 @@
 // Home page: real record counts, and a small Utah map drawn from the same public records the
 // big map uses (no map tiles). If the files can't be loaded, both simply stay hidden.
 (function () {
+  // The team section moved to team.html; old links to index.html#team still land on it.
+  const toTeam = () => { if (location.hash === "#team") location.replace("team.html"); };
+  addEventListener("hashchange", toTeam);
+  if (location.hash === "#team") { toTeam(); return; }
   const FILES = ["data/inat-utah.json", "data/gbif-utah.json"];
   const OLD_YEARS = 5; // same cut-off as map.js
   const figure = document.getElementById("hero-map");

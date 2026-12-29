@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Our Team · Phragmites Project</title>
+  <meta name="description" content="Meet the FIRST LEGO League team from Utah behind the Phragmites Project.">
+  <link rel="canonical" href="https://b4fll.github.io/phragwebsite/team.html">
+  <meta name="theme-color" content="#1f3d2b">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Phragmites Project">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:title" content="Our Team · Phragmites Project">
+  <meta property="og:description" content="Meet the FIRST LEGO League team from Utah behind the Phragmites Project.">
+  <meta property="og:url" content="https://b4fll.github.io/phragwebsite/team.html">
+  <meta property="og:image" content="https://b4fll.github.io/phragwebsite/social-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Taking on invasive Phragmites, beside a Utah map of records">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <!-- Add to Home Screen opens the site like an app; on iPhone that is the only way a website can notify (nearby.js). -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="logo" translate="no" href="index.html">Phragmites Project</a>
+      <button class="nav-toggle" aria-expanded="false" aria-controls="site-nav">Menu</button>
+      <nav id="site-nav" class="site-nav">
+        <a href="index.html#problem">Project</a>
+        <a href="map.html">Map</a>
+        <a href="community.html">Neighborhood</a>
+        <a href="identify.html">Identify</a>
+        <a href="team.html" aria-current="page">Team</a>
+        <a href="login.html" class="nav-account">Sign in</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section id="team" class="section">
+      <div class="container">
+        <h1 data-edit="team-heading">Our Team</h1>
+        <p data-edit="team-text">We're a FIRST LEGO League team from Utah.</p>
+        <figure class="slot" data-edit-img="team-photo" data-alt="Our team"><img alt=""></figure>
+        <!-- Cards with empty text are hidden from visitors. To add a member, fill in a blank card. -->
+        <div class="cards" data-grow="member" data-grow-label="team member">
+          <article class="card" data-optional hidden>
+            <h3 data-edit="member-1-name" data-hint="Name"></h3>
+            <p class="muted" data-edit="member-1-role" data-hint="Role on the team (for example: builder, researcher, coder)"></p>
+          </article>
+          <article class="card" data-optional hidden>
+            <h3 data-edit="member-2-name" data-hint="Name"></h3>
+            <p class="muted" data-edit="member-2-role" data-hint="Role on the team (for example: builder, researcher, coder)"></p>
+          </article>
+          <article class="card" data-optional hidden>
+            <h3 data-edit="member-3-name" data-hint="Name"></h3>
+            <p class="muted" data-edit="member-3-role" data-hint="Role on the team (for example: builder, researcher, coder)"></p>
+          </article>
+          <article class="card" data-optional hidden>
+            <h3 data-edit="member-4-name" data-hint="Name"></h3>
+            <p class="muted" data-edit="member-4-role" data-hint="Role on the team (for example: builder, researcher, coder)"></p>
+          </article>
+          <article class="card" data-optional hidden>
+            <h3 data-edit="member-5-name" data-hint="Name"></h3>
+            <p class="muted" data-edit="member-5-role" data-hint="Role on the team (for example: builder, researcher, coder)"></p>
+          </article>
+          <article class="card" data-optional hidden>
+            <h3 data-edit="member-6-name" data-hint="Name"></h3>
+            <p class="muted" data-edit="member-6-role" data-hint="Role on the team (for example: builder, researcher, coder)"></p>
+          </article>
+          <article class="card" data-optional hidden>
+            <h3 data-edit="member-7-name" data-hint="Name"></h3>
+            <p class="muted" data-edit="member-7-role" data-hint="Role on the team (for example: builder, researcher, coder)"></p>
+          </article>
+          <article class="card" data-optional hidden>
+            <h3 data-edit="member-8-name" data-hint="Name"></h3>
+            <p class="muted" data-edit="member-8-role" data-hint="Role on the team (for example: builder, researcher, coder)"></p>
+          </article>
+          <article class="card" data-optional hidden>
+            <h3 data-edit="member-9-name" data-hint="Name"></h3>
+            <p class="muted" data-edit="member-9-role" data-hint="Role on the team (for example: builder, researcher, coder)"></p>
+          </article>
+          <article class="card" data-optional hidden>
+            <h3 data-edit="member-10-name" data-hint="Name"></h3>
+            <p class="muted" data-edit="member-10-role" data-hint="Role on the team (for example: builder, researcher, coder)"></p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>&copy; <span id="year"></span> Phragmites Project, a FIRST LEGO League team from Utah · <a href="index.html#sources">Sources</a> · <a href="privacy.html">Privacy &amp; community rules</a></p>
+      <p>Phragmites records on our map come from <a href="https://www.inaturalist.org" target="_blank" rel="noopener">iNaturalist</a> and <a href="https://www.gbif.org" target="_blank" rel="noopener">GBIF</a>.</p>
+      <ul class="social" aria-label="Our social media">
+        <!-- Editors set each address on the page itself (Edit page, then click the name). Links with no address stay hidden. -->
+        <li><a href="https://www.instagram.com/b4.robotics/" data-edit-url="social-instagram" target="_blank" rel="noopener">Instagram</a></li>
+        <li><a href="https://www.facebook.com/profile.php?id=61576462875968" data-edit-url="social-facebook" target="_blank" rel="noopener">Facebook</a></li>
+        <li hidden><a data-edit-url="social-youtube" target="_blank" rel="noopener">YouTube</a></li>
+        <li hidden><a data-edit-url="social-tiktok" target="_blank" rel="noopener">TikTok</a></li>
+      </ul>
+    </div>
+  </footer>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha384-0w2KAL2YHP6wKOkUDzkCDGgVvfmHnj02DHeQ6XcHOgTfFsGyonKOpShMH1x6nk9o" crossorigin="anonymous"></script>
+  <script src="config.js"></script>
+  <script src="auth.js"></script>
+  <script src="script.js"></script>
+  <script src="translate.js"></script>
+  <script src="signin-bar.js"></script>
+  <script src="cms.js"></script>
+</body>
+</html>

@@ -38,6 +38,7 @@ The site has no automated test suite. Changes are checked by hand or with one-of
 | 2026-12-14 | Better reporting: plant stage, landowner and private reports, "already on the map near here" | [evidence/better-reporting.md](evidence/better-reporting.md) |
 | 2026-12-14 | Reminders without email: private status link, Your reports, calendar reminder after a site update, `map.html?site=` links | [evidence/reminders.md](evidence/reminders.md) |
 | 2026-12-14 | Map filters (county, years, status) and the "What to do first" guide | [evidence/map-filters.md](evidence/map-filters.md) |
+| 2026-12-29 | Team moved to its own page (`team.html`) | [evidence/team-page.md](evidence/team-page.md) |
 
 Screenshots used by the evidence files are in [testing/](testing/). To add an entry, create `evidence/<fix-name>.md` and add a row above.
 

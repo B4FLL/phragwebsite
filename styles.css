@@ -582,3 +582,15 @@ body:not(.editing) #experts p[data-edit]:empty { display: none; }
 .first-steps h2 { margin-top: 0; }
 .first-steps h3 { margin: 18px 0 6px; font-size: 1.05rem; }
 .first-steps li { margin-bottom: 8px; }
+
+/* Identify page: life stages through the year (4 photos in a row, 2 on tablets, 1 on phones) */
+.life-stages { margin: 36px 0 28px; }
+.life-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.life-stage { margin: 0; background: #fff; border-radius: var(--radius); overflow: hidden; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
+.life-stage img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 4; object-fit: cover; }
+.life-stage figcaption { padding: 10px 12px 12px; }
+.life-stage figcaption strong, .life-stage figcaption span { display: block; }
+.life-stage figcaption span { margin-top: 2px; }
+.life-stage .credit { display: block; margin-top: 8px; color: var(--muted); font-size: 0.78rem; }
+@media (max-width: 900px) { .life-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 480px) { .life-grid { grid-template-columns: 1fr; } .life-stage img { aspect-ratio: 4 / 3; } }

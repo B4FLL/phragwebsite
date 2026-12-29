@@ -102,7 +102,7 @@
     tick();
   });
 
-  // Other "Sign in" links marked data-signin (e.g. "Sign in to comment" in Neighborhood) open
+  // Other "Sign in" links marked data-signin (e.g. "Sign in to comment" on Report Phragmites) open
   // this same panel, since the Members page is worded for the team. Without this script, or
   // when signed in, they stay plain links to the Members page.
   document.addEventListener("click", (e) => {

@@ -1,4 +1,4 @@
-// Neighborhood photo feed: photos with locations, comments, and an "Expert" tag on comments
+// Report Phragmites page (formerly "Neighborhood"): the photo feed, photos with locations, comments, and an "Expert" tag on comments
 // from approved experts. Anyone can read; posting and commenting need a sign-in.
 // With no Supabase keys in config.js it runs in demo mode (everything stays in this browser).
 // All text is written with textContent, never as HTML.

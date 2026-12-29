@@ -40,7 +40,7 @@ async function render() {
   }
 }
 
-// Experts and editors: say when Neighborhood photos or comments wait for a moderator
+// Experts and editors: say when shared photos or comments (Report Phragmites page) wait for a moderator
 // (supabase/moderation.sql; stays hidden until that file is run).
 async function showModNote(member) {
   const note = $("mod-note");
@@ -52,7 +52,7 @@ async function showModNote(member) {
   const link = document.createElement("a");
   link.href = "community.html#moderation";
   link.textContent = "Review them";
-  note.replaceChildren(`${n} Neighborhood ${n === 1 ? "photo or comment needs" : "photos or comments need"} a moderator. `, link);
+  note.replaceChildren(`${n} shared ${n === 1 ? "photo or comment needs" : "photos or comments need"} a moderator. `, link);
 }
 
 // ---- Asking for a role ----
@@ -68,7 +68,7 @@ async function showRequests(member) {
   const { data, missing, error } = await access("my_access_requests");
   if (missing || error) {
     box.hidden = true;
-    if (missing) $("no-role").textContent = "You can share photos and comment in Neighborhood. If you expected team or expert access, ask an admin to add this email address to the member list, then reload.";
+    if (missing) $("no-role").textContent = "You can share photos and comment on Report Phragmites. If you expected team or expert access, ask an admin to add this email address to the member list, then reload.";
     return;
   }
   const waiting = (data || []).filter((r) => lacking.includes(r.role));
@@ -199,7 +199,7 @@ const AUDIT_SAYS = {
   report_rejected: () => "rejected a map report",
   report_unverified: () => "returned a map report to review",
   report_deleted: () => "deleted a rejected map report for good",
-  post_approved: () => "approved a Neighborhood photo",
+  post_approved: () => "approved a shared photo",
   hidden: (t, d) => `hid ${auditItem(t)} by ${(d && d.author) || "someone"}`,
   restored: (t, d) => `put back ${auditItem(t)} by ${(d && d.author) || "someone"}`,
   kept_hidden: (t, d) => `kept ${auditItem(t)} by ${(d && d.author) || "someone"} hidden`,

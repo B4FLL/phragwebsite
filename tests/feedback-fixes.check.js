@@ -27,7 +27,7 @@ const check = (name, ok, detail = "") => {
   // Menu shows the current page; home page leads with the invasive count.
   {
     const page = await newPage({ viewport: { width: 1280, height: 800 } });
-    for (const [pg, label] of [["index", "Project"], ["map", "Map"], ["community", "Neighborhood"], ["identify", "Identify"]]) {
+    for (const [pg, label] of [["index", "Project"], ["map", "Map"], ["community", "Report Phragmites"], ["identify", "Identify"]]) {
       await page.goto(`${URL}/${pg}.html`, { waitUntil: "domcontentloaded" });
       const cur = page.locator('.site-nav a[aria-current="page"]');
       const style = await cur.evaluate((a) => getComputedStyle(a).textDecorationLine);

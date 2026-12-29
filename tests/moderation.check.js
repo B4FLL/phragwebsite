@@ -111,13 +111,13 @@ async function sharePhoto(page) {
     await setRole(page, null);
     await page.goto(URL + "/login.html");
     await page.waitForSelector("#mod-note:not([hidden])");
-    ok("My account says what's waiting", /2 Neighborhood photos or comments need a moderator/.test(await page.textContent("#mod-note")),
+    ok("My account says what's waiting", /2 shared photos or comments need a moderator/.test(await page.textContent("#mod-note")),
       await page.textContent("#mod-note"));
     const acct = page.locator(".nav-account");
     await page.waitForSelector(".nav-account .nav-count");
     ok("The account button shows 2 and links to the moderation panel",
       (await acct.locator(".nav-count").innerText()) === "2" && (await acct.getAttribute("href")) === "community.html#moderation"
-      && /1 photo waiting|2 Neighborhood items to review/.test(await acct.innerText()), await acct.innerText());
+      && /1 photo waiting|2 shared photos or comments to review/.test(await acct.innerText()), await acct.innerText());
     await acct.click();
     await page.waitForSelector("#moderation:not([hidden])");
     await page.waitForSelector("#pending-list .hidden-item");

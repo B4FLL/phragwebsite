@@ -218,7 +218,7 @@
   }
 
   // The menu's account button: "Sign in", or "My account" plus, for experts and editors, a number
-  // when something waits for them: access requests (editors) and Neighborhood photos or comments
+  // when something waits for them: access requests (editors) and shared photos or comments (Report Phragmites page)
   // to review (supabase/moderation.sql). The number links straight to whatever is waiting.
   async function labelAccount(link, member) {
     if (!link) return;
@@ -234,7 +234,7 @@
     if (!(nReq + nMod) || turn !== link.phragLabelTurn) return;
     const parts = [];
     if (nReq) parts.push(nReq === 1 ? "1 access request waiting" : `${nReq} access requests waiting`);
-    if (nMod) parts.push(nMod === 1 ? "1 Neighborhood item to review" : `${nMod} Neighborhood items to review`);
+    if (nMod) parts.push(nMod === 1 ? "1 shared photo or comment to review" : `${nMod} shared photos or comments to review`);
     const badge = document.createElement("span");
     badge.className = "nav-count";
     badge.textContent = nReq + nMod;

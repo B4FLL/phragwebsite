@@ -41,6 +41,7 @@ The site has no automated test suite. Changes are checked by hand or with one-of
 | 2026-12-29 | Team moved to its own page (`team.html`) | [evidence/team-page.md](evidence/team-page.md) |
 | 2026-12-29 | "Neighborhood" renamed "Report Phragmites", with two ways to report | [evidence/report-phragmites.md](evidence/report-phragmites.md) |
 | 2026-12-29 | Life-stage photos on the Identify page | [evidence/life-stages.md](evidence/life-stages.md) |
+| 2026-12-29 | "Is this suitable for cows?" on every map dot, and grazing land layers | [evidence/grazing-card.md](evidence/grazing-card.md) |
 
 Screenshots used by the evidence files are in [testing/](testing/). To add an entry, create `evidence/<fix-name>.md` and add a row above.
 

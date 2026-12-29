@@ -170,8 +170,8 @@
 
 /* Long words or pasted links in reports and herd names wrap instead of running across the map. */
 .popup, .herd-item, .queue-item { overflow-wrap: anywhere; }
-/* Long notes scroll inside the popup instead of making it taller than the map. */
-.popup { max-height: 260px; overflow-y: auto; }
+/* Long notes (and the open cow card) scroll inside the popup instead of making it taller than the map. */
+.popup { max-height: min(340px, 55vh); overflow-y: auto; }
 /* Popup links match the rest of the site (Leaflet's default is bright blue). */
 .leaflet-container .popup a { color: var(--green); text-decoration: underline; }
 /* While a pin form is open, record dots and photos let clicks through to the map, so the pin can
@@ -270,3 +270,30 @@
 .filter-years { display: flex; gap: 8px; }
 .filter-years label { flex: 1; }
 .filter-count { font-weight: 600; }
+
+/* "Suitable for cows?" card in each Phragmites popup (grazing.js) */
+.cow-card { margin: 6px 0 8px; border: 1px solid #e2dccb; border-radius: 8px; background: #fbf8ef; }
+.cow-card > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 8px; cursor: pointer; font-weight: 600; }
+.cow-card[open] > summary { border-bottom: 1px solid #e2dccb; }
+.cow-body { padding: 6px 8px 8px; }
+.cow-verdict { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 0.8rem; font-weight: 700; }
+.cow-good { background: #d8efd9; color: #1f5a2a; }
+.cow-maybe { background: #fbe9c4; color: #7a4d00; }
+.cow-no { background: #f6d4d0; color: #8a1f12; }
+.cow-wait { background: #ece8dc; color: #555; font-weight: 600; }
+.cow-reasons { margin: 0; padding: 0; list-style: none; }
+.cow-reasons li { position: relative; margin: 3px 0; padding-left: 20px; }
+.cow-mark { position: absolute; left: 0; top: 1px; width: 15px; height: 15px; border-radius: 50%; font-size: 0.7rem; font-weight: 700; line-height: 15px; text-align: center; color: #fff; }
+.cow-r-yes .cow-mark { background: #2e7d32; }
+.cow-r-maybe .cow-mark { background: #c77700; }
+.cow-r-no .cow-mark { background: #b3261e; }
+.cow-r-info .cow-mark { background: #8a8a80; font-style: italic; }
+.cow-ask { margin-top: 6px !important; }
+.cow-note { margin-top: 6px !important; color: #666; }
+
+/* Map legend for "Who manages the land" */
+.owner-legend { margin: 4px 0 8px 26px; padding: 0; list-style: none; columns: 2; column-gap: 12px; }
+.owner-legend li { display: flex; align-items: center; gap: 6px; break-inside: avoid; margin: 2px 0; }
+.swatch { flex: none; width: 14px; height: 14px; border: 1px solid rgba(0, 0, 0, 0.25); border-radius: 3px; }
+.swatch-clear { background: #fff; border-style: dashed; }
+@media (max-width: 380px) { .owner-legend { columns: 1; } }

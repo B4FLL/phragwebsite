@@ -675,6 +675,7 @@ function addPublicRecord(r, source) {
   a.href = r.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = `View on ${source}`;
   el.append(a, document.createTextNode(" · "), googleLink(r.lat, r.lng));
   if (/^(inat|gbif)-\d+$/.test(site)) addHistory(m, el, site, `${LABELS[cat]}: ${source} record from ${r.date || "an unknown date"}`);
+  if (window.phragGrazing) phragGrazing.attach(m, el, { lat: r.lat, lng: r.lng, cat, site, kind: "record" });
   m.bindPopup(el);
   markers.push({ m, cat, old, gone: st.gone, site, year: yearOf(r.date), rec: {
     source, category: cat, taxon: r.taxon || "", date: r.date || "", lat: r.lat, lng: r.lng, status: "",
@@ -719,6 +720,7 @@ function addReport(r) {
   if (r.expert_note) row(el, "Expert note", r.expert_note);
   el.appendChild(googleLink(r.lat, r.lng));
   addHistory(m, el, site, `Community report (${LABELS[cat]}), seen ${fmtDay(r.observed_on)}`);
+  if (window.phragGrazing) phragGrazing.attach(m, el, { lat: r.lat, lng: r.lng, cat, site, size: r.patch_size, acres: r.area_acres, kind: "report" });
   m.bindPopup(el);
   markers.push({ m, cat, old: false, gone: st.gone, site, year: yearOf(r.observed_on), rec: {
     source: "Community report", category: cat, taxon: "", date: r.observed_on, lat: r.lat, lng: r.lng, status: r.status,
@@ -913,6 +915,7 @@ const ACTIVITY = { grazing: "Grazing", moving: "Being moved", resting: "Resting"
 const herdLayer = L.layerGroup().addTo(map);
 const rangeLayer = L.layerGroup().addTo(map);
 let canManageHerds = false;
+let herdList = []; // the herds last drawn; grazing.js finds the nearest one for its cow card
 
 function distanceKm(aLat, aLng, bLat, bLng) {
   const t = Math.PI / 180, dLat = (bLat - aLat) * t, dLng = (bLng - aLng) * t;
@@ -952,6 +955,7 @@ async function refreshHerds() {
     return 0;
   }
   // Clear only now (after the fetch), so two refreshes running at once can't draw the herds twice.
+  herdList = herds;
   herdLayer.clearLayers();
   rangeLayer.clearLayers();
   list.textContent = herds.length ? "" : "No herds have been added yet.";

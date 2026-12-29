@@ -132,8 +132,9 @@ async function demoContext(browser, { member = true, width = 1280, height = 900,
     const p2 = await page.evaluate(() => map.latLngToContainerPoint([40.76, -111.89]));
     await page.mouse.click(mb.x + p2.x, mb.y + p2.y);
     await page.waitForTimeout(400);
+    // Popups are capped at min(340px, 55vh) since the "Suitable for cows?" card (was 260px).
     const pop = await page.evaluate(() => { const e = document.querySelector(".leaflet-popup .popup"); return e && { h: e.getBoundingClientRect().height, link: getComputedStyle(e.querySelector("a")).color }; });
-    ok("Popups: long notes scroll inside a short popup; links are site green", pop && pop.h <= 262 && pop.link === "rgb(47, 107, 69)", JSON.stringify(pop));
+    ok("Popups: long notes scroll inside a short popup; links are site green", pop && pop.h <= 342 && pop.link === "rgb(47, 107, 69)", JSON.stringify(pop));
     await page.keyboard.press("Escape");
 
     // Untick every kind of record, then reload.

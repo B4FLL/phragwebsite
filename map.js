@@ -29,6 +29,10 @@ const fmtDay = (ymd) => { const [y, m, d] = String(ymd).split("-").map(Number); 
 
 // ---------- Data access ----------
 const DEMO_KEY = "phragReports";
+// Experts and editors are never held by the automatic text check (supabase/auto-moderation.sql).
+const isMember = () => !!(me && (me.isExpert || me.isEditor));
+const textHold = (text) => (isMember() || !window.phragTextCheck ? null : window.phragTextCheck(text)); // text-check.js
+const heldWarning = (form, text) => !!(window.phragHeldWarning && window.phragHeldWarning(form, text, isMember()));
 const OLDEST_DATE = "2000-01-01"; // earliest "date seen" the report and herd forms accept
 class StaleError extends Error { constructor() { super("changed by someone else"); this.stale = true; } }
 const STALE_MSG = "Another expert already changed this report. The lists have been refreshed.";
@@ -39,7 +43,7 @@ const store = {
     // shows the same thing visitors would see.
     const r2 = (n) => Math.round(n * 100) / 100;
     if (demo) return JSON.parse(localStorage.getItem(DEMO_KEY) || "[]").filter((r) => r.status !== "rejected" && !r.private)
-      .map((r) => ({ ...r, lat: r2(r.lat), lng: r2(r.lng) }));
+      .map((r) => ({ ...r, lat: r2(r.lat), lng: r2(r.lng), notes: r.held_reason ? null : r.notes })); // held notes stay private
     const { data, error } = await sb.from("public_reports").select("*");
     if (error) throw error;
     return data;
@@ -50,7 +54,7 @@ const store = {
   async submit(r) {
     if (demo) {
       const all = JSON.parse(localStorage.getItem(DEMO_KEY) || "[]");
-      all.push({ ...r, id: "demo-" + Date.now(), status: "unverified", created_at: new Date().toISOString() });
+      all.push({ ...r, id: "demo-" + Date.now(), status: "unverified", created_at: new Date().toISOString(), held_reason: textHold(r.notes) });
       localStorage.setItem(DEMO_KEY, JSON.stringify(all));
       return [];
     }
@@ -192,7 +196,7 @@ const EVENT_KEY = "phragSiteEvents";
 const readDemoEvents = () => JSON.parse(localStorage.getItem(EVENT_KEY) || "[]");
 const eventStore = {
   async list() {
-    if (demo) return readDemoEvents();
+    if (demo) return readDemoEvents().map((e) => (e.held_reason ? { ...e, notes: null, done_by: null } : e)); // held text stays private
     const { data, error } = await sb.from("public_site_events").select("*");
     if (error) {
       if (["42P01", "PGRST205"].includes(error.code) || error.status === 404) return null;
@@ -203,7 +207,8 @@ const eventStore = {
   async add(ev) {
     if (demo) {
       const all = readDemoEvents();
-      all.push({ ...ev, id: "demo-ev-" + Date.now(), created_at: new Date().toISOString(), by_expert: !!(me && me.isExpert), is_mine: !!me });
+      all.push({ ...ev, id: "demo-ev-" + Date.now(), created_at: new Date().toISOString(), by_expert: !!(me && me.isExpert), is_mine: !!me,
+        held_reason: textHold([ev.notes, ev.done_by].filter(Boolean).join(" ")) });
       localStorage.setItem(EVENT_KEY, JSON.stringify(all));
       return;
     }
@@ -741,8 +746,9 @@ async function listPhotoPosts() {
         lng: p.precise ? p.lng : Math.round(p.lng * 100) / 100,
       }));
   }
-  const { data, error } = await sb.from("public_posts")
-    .select("id,lat,lng,author_name,caption,image_path,author_is_expert,taken_on");
+  const COLS = "id,lat,lng,author_name,caption,image_path,author_is_expert,taken_on";
+  let { data, error } = await sb.from("public_posts").select(COLS + ",photo_cleared");
+  if (error && /photo_cleared/.test(error.message || "")) ({ data, error } = await sb.from("public_posts").select(COLS)); // auto-moderation.sql not run yet
   if (error) throw error;
   const ok = data.filter((p) => PHOTO_PATH.test(p.image_path));
   const urls = await photoUrls("community-photos", ok.map((p) => p.image_path));
@@ -761,6 +767,8 @@ async function addPhotoPins() {
     const h = document.createElement("h4");
     h.textContent = "Neighbor photo";
     el.append(h, img);
+    // The photo check (photo-check.js): blurred while checked, and if it may be inappropriate.
+    if (window.phragPhotoCheck) window.phragPhotoCheck.guard(img, { key: p.image_path || p.id, cleared: p.photo_cleared || p.author_is_expert, canShow: isMember() });
     if (p.caption) row(el, "Caption", p.caption);
     row(el, "Posted by", p.author_name + (p.author_is_expert ? " (expert)" : ""));
     const a = document.createElement("a");
@@ -1302,6 +1310,7 @@ const idHelper = window.phragIdHelper && window.phragIdHelper.mount($("id-help-b
 // Photo: show it, and use the location saved in it (if any) for the pin.
 function clearPhoto() { form.photo.value = ""; $("report-preview").hidden = true; $("report-preview").removeAttribute("src"); }
 form.photo.addEventListener("change", async () => {
+  if (window.phragPhotoCheck && !isMember()) window.phragPhotoCheck.warm(); // ready by the time they send
   const file = form.photo.files[0];
   if (!file) { clearPhoto(); return; }
   if (!/^image\/(jpeg|png|webp)$/.test(file.type) || !file.size) {
@@ -1382,6 +1391,9 @@ form.addEventListener("submit", async (e) => {
   if (acres) report.area_acres = acres;
   const contact = form.contact.value.trim();
   if (contact) report.contact = contact;
+  // Notes with a link, an email, a phone number or rude words are held for a moderator: say so first.
+  if (heldWarning(form, form.notes.value.trim())) return;
+  const notesHeld = !!textHold(form.notes.value.trim());
   const submitBtn = form.querySelector("[type=submit]");
   submitBtn.disabled = true;
   $("form-msg").textContent = "Sending…";
@@ -1389,7 +1401,13 @@ form.addEventListener("submit", async (e) => {
   try {
     const file = form.photo.files[0];
     if (file) {
-      try { report.photo_path = await store.uploadPhoto(await shrinkPhoto(file)); }
+      try {
+        const blob = await shrinkPhoto(file);
+        // The photo check (photo-check.js, in this browser): a clearly inappropriate photo isn't sent.
+        const check = window.phragPhotoCheck && !isMember() ? await window.phragPhotoCheck.scoreBlob(blob) : null;
+        if (check && check.verdict === "block") throw Object.assign(new Error("Our automatic photo check says it may be inappropriate."), { said: true });
+        report.photo_path = await store.uploadPhoto(blob);
+      }
       catch (err) { console.error(err); photoProblem = (err && err.said && err.message) || true; } // the report still goes, without the photo
     }
     const dropped = await store.submit(report);
@@ -1400,11 +1418,13 @@ form.addEventListener("submit", async (e) => {
       : photoProblem === true ? "We couldn't attach your photo, so the report was sent without it."
       : photoProblem ? `Your report was sent without the photo. ${photoProblem}` : "";
     if (report.private) $("report-extra-note").textContent = ("It stays off the public map: only our experts see it. " + $("report-extra-note").textContent).trim();
+    else if (notesHeld) $("report-extra-note").textContent = ("Your notes will show on the map after a team member checks them. " + $("report-extra-note").textContent).trim();
     $("report-extra-note").hidden = !$("report-extra-note").textContent;
     const linkKey = report.status_key && !dropped.includes("status_key") ? report.status_key : null;
     $("report-link-box").hidden = !linkKey;
     if (linkKey) { rememberReport(linkKey, report.observed_on); $("report-link").value = reportLink(linkKey); refreshMyReports(); }
     form.reset();
+    if (window.phragHeldWarning) window.phragHeldWarning.clear(form);
     $("private-row").hidden = true;
     $("pin-nearby").hidden = true;
     checklistSummary = "";
@@ -1475,7 +1495,11 @@ function openSiteForm(site, what, kind) {
   $("site-update").scrollIntoView({ behavior: "smooth", block: "start" });
   siteForm.querySelector(`input[name=kind][value=${kind}]`).focus({ preventScroll: true });
 }
-function closeSiteForm() { $("site-update").hidden = true; siteTarget = null; }
+function closeSiteForm() {
+  $("site-update").hidden = true;
+  siteTarget = null;
+  if (window.phragHeldWarning) window.phragHeldWarning.clear(siteForm);
+}
 siteForm.querySelectorAll("input[name=kind]").forEach((r) => r.addEventListener("change", syncSiteKind));
 $("site-cancel").addEventListener("click", closeSiteForm);
 siteForm.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSiteForm(); });
@@ -1487,6 +1511,7 @@ siteForm.addEventListener("submit", async (e) => {
   if (!ev.happened_on) { $("site-msg").textContent = "Pick the date."; return; }
   if (kind === "check") ev.condition = siteForm.condition.value;
   else Object.assign(ev, { method: siteForm.method.value, done_by: siteForm.done_by.value.trim() || null, outcome: siteForm.outcome.value });
+  if (heldWarning(siteForm, [ev.notes, ev.done_by].filter(Boolean).join(" "))) return;
   const button = siteForm.querySelector("[type=submit]");
   button.disabled = true;
   $("site-msg").textContent = "Saving…";
@@ -1694,7 +1719,7 @@ async function renderQueue() {
     row(box, "Size", SIZES[r.patch_size] || r.patch_size || "not given");
     if (r.plant_stage) row(box, "Looked like", STAGES[r.plant_stage] || r.plant_stage);
     if (r.landowner || r.private) row(box, "Reporter", [r.landowner && "owns or manages this land", r.private && "asked to keep it off the public map"].filter(Boolean).join("; "));
-    if (r.notes) row(box, "Notes", r.notes);
+    if (r.notes) row(box, "Notes", r.notes + (r.held_reason ? ` (hidden from the public: it has ${r.held_reason}; allow it under Held for a check on Report Phragmites)` : ""));
     if (r.photo_path || r.contact) row(box, "Extras", [r.photo_path && "photo attached", r.contact && "reporter left an email"].filter(Boolean).join(", ") + " (see the review dashboard)");
     const note = document.createElement("input");
     note.type = "text"; note.placeholder = "Expert note (optional, public; the reporter sees it too)"; note.maxLength = 1000;
@@ -1748,7 +1773,7 @@ async function renderDecided({ fetchItems, boxId, countId, emptyText, errorText,
     item.className = "queue-item";
     row(item, "Guess", LABELS[r.id_guess === "unsure" ? "unsure" : r.id_guess]);
     row(item, "Seen", `${r.observed_on} at ${(+r.lat).toFixed(4)}, ${(+r.lng).toFixed(4)}`);
-    if (r.notes) row(item, "Notes", r.notes);
+    if (r.notes) row(item, "Notes", r.notes + (r.held_reason ? ` (hidden from the public: it has ${r.held_reason}; allow it under Held for a check on Report Phragmites)` : ""));
     if (r.expert_note) row(item, "Expert note", r.expert_note);
     const undo = document.createElement("button");
     undo.type = "button"; undo.textContent = undoLabel;

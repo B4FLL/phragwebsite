@@ -94,7 +94,7 @@
         <!-- The poster's own photos that wait for a moderator (new members only). -->
         <section id="my-pending" class="my-pending" hidden>
           <h2 class="sub">Your photos waiting for approval</h2>
-          <p id="my-pending-msg" class="small" role="status">A moderator checks the first few photos from each new member before everyone can see them. This usually takes a day or two.</p>
+          <p id="my-pending-msg" class="small" role="status">A moderator checks the first few photos from each new member, and any post the automatic checks catch, before everyone can see them. This usually takes a day or two.</p>
           <div id="my-pending-list"></div>
         </section>
 
@@ -106,6 +106,11 @@
             <summary>Waiting for approval (<span id="pending-count">0</span>)</summary>
             <p class="small">Photos from new members wait here until one of you approves them. After 3 approved photos, a member's photos go up straight away.</p>
             <div id="pending-list"></div>
+          </details>
+          <details id="held-panel" class="hidden-panel" hidden>
+            <summary>Held for a check (<span id="held-count">0</span>)</summary>
+            <p class="small">Caught by the automatic checks: comments and notes with rude words, links, emails or phone numbers, and public photos that a visitor's browser blurred. Nobody else sees the text until you allow it.</p>
+            <div id="held-list"></div>
           </details>
           <details id="reported-panel" class="hidden-panel" hidden>
             <summary>Reported (<span id="reported-count">0</span>)</summary>
@@ -200,6 +205,8 @@
   <script src="translate.js"></script>
   <script src="cms.js"></script>
   <script src="signin-bar.js"></script>
+  <script src="text-check.js"></script>
+  <script src="photo-check.js"></script>
   <script src="community.js"></script>
 </body>
 </html>

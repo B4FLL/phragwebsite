@@ -36,6 +36,11 @@ create table if not exists public.comments (
 );
 -- Added later (moderation.sql adds it too): new members' photos wait for approval.
 alter table public.posts add column if not exists approved boolean not null default true;
+-- Added by auto-moderation.sql (here too so the views below can use them): text held for a
+-- moderator stays out of public view, and photo_cleared means a moderator has looked at the photo.
+alter table public.posts add column if not exists photo_cleared boolean not null default false;
+alter table public.posts add column if not exists held_reason text;
+alter table public.comments add column if not exists held_reason text;
 
 create index if not exists comments_post_idx on public.comments (post_id, created_at);
 create index if not exists posts_created_idx on public.posts (created_at desc);
@@ -160,8 +165,9 @@ create or replace view public.public_posts as
                      join auth.users u on lower(u.email) = m.email
                      where u.id = p.user_id and m.role = 'expert')) as author_is_expert,
          (select count(*) from public.comments c
-            where c.post_id = p.id and c.status = 'visible')::int as comment_count,
-         coalesce(p.user_id = auth.uid(), false) as is_mine
+            where c.post_id = p.id and c.status = 'visible' and c.held_reason is null)::int as comment_count,
+         coalesce(p.user_id = auth.uid(), false) as is_mine,
+         p.photo_cleared
   from public.posts p
   where p.status = 'visible' and p.approved;
 
@@ -174,7 +180,7 @@ create or replace view public.public_comments as
          coalesce(c.user_id = auth.uid(), false) as is_mine
   from public.comments c
   join public.posts p on p.id = c.post_id and p.status = 'visible' and p.approved
-  where c.status = 'visible';
+  where c.status = 'visible' and c.held_reason is null;
 
 grant select on public.public_posts, public.public_comments to anon, authenticated;
 -- Read only (see the note in schema.sql): otherwise anyone could rewrite or delete posts through them.

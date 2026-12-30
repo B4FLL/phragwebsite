@@ -26,6 +26,11 @@
 
 -- ---------- 1. Approval ----------
 alter table public.posts add column if not exists approved boolean not null default true;
+-- Added by auto-moderation.sql (here too so the views below can use them): text held for a
+-- moderator stays out of public view, and photo_cleared means a moderator has looked at the photo.
+alter table public.posts add column if not exists photo_cleared boolean not null default false;
+alter table public.posts add column if not exists held_reason text;
+alter table public.comments add column if not exists held_reason text;
 
 -- Views and the photo check: only approved, visible photos (identical copies in community.sql).
 create or replace view public.public_posts as
@@ -38,8 +43,9 @@ create or replace view public.public_posts as
                      join auth.users u on lower(u.email) = m.email
                      where u.id = p.user_id and m.role = 'expert')) as author_is_expert,
          (select count(*) from public.comments c
-            where c.post_id = p.id and c.status = 'visible')::int as comment_count,
-         coalesce(p.user_id = auth.uid(), false) as is_mine
+            where c.post_id = p.id and c.status = 'visible' and c.held_reason is null)::int as comment_count,
+         coalesce(p.user_id = auth.uid(), false) as is_mine,
+         p.photo_cleared
   from public.posts p
   where p.status = 'visible' and p.approved;
 
@@ -52,7 +58,7 @@ create or replace view public.public_comments as
          coalesce(c.user_id = auth.uid(), false) as is_mine
   from public.comments c
   join public.posts p on p.id = c.post_id and p.status = 'visible' and p.approved
-  where c.status = 'visible';
+  where c.status = 'visible' and c.held_reason is null;
 
 grant select on public.public_posts, public.public_comments to anon, authenticated;
 revoke insert, update, delete, truncate, references, trigger on public.public_posts, public.public_comments from anon, authenticated;
@@ -125,14 +131,15 @@ drop trigger if exists flags_refuse_blocked on public.flags;
 create trigger flags_refuse_blocked before insert on public.flags
   for each row execute function public.refuse_blocked();
 
--- Moderators only: approve a waiting photo. Remembers who approved it and when.
+-- Moderators only: approve a waiting photo. Remembers who approved it and when. A moderator has
+-- now seen the photo, so browsers stop blurring it (photo_cleared, auto-moderation.sql).
 alter table public.posts add column if not exists approved_by uuid references auth.users (id) on delete set null;
 alter table public.posts add column if not exists approved_at timestamptz;
 create or replace function public.approve_post(p_id uuid) returns void
 language plpgsql security definer set search_path = public as $$
 begin
   if not public.is_moderator() then raise exception 'Experts and editors only.'; end if;
-  update public.posts set approved = true, approved_by = auth.uid(), approved_at = now()
+  update public.posts set approved = true, approved_by = auth.uid(), approved_at = now(), photo_cleared = true
   where id = p_id and not approved;
   if not found then
     if exists (select 1 from public.posts where id = p_id) then return; end if;
@@ -222,13 +229,19 @@ create trigger comments_clear_flags after update on public.comments
   for each row execute function public.clear_flags_on_decision();
 
 -- ---------- 3. The number on the moderators' account button ----------
--- Photos waiting for approval + visible items that were reported + items hidden automatically.
+-- Photos waiting for approval + visible items that were reported + items hidden automatically,
+-- plus held text and blurred photos once auto-moderation.sql has been run (list_held()).
 -- Returns 0 for everyone else.
 create or replace function public.count_moderation() returns int
 language plpgsql stable security definer set search_path = public as $$
+declare
+  v_held int := 0;
 begin
   if not public.is_moderator() then return 0; end if;
-  return (select count(*) from public.posts where status = 'visible' and not approved)
+  if to_regprocedure('public.list_held()') is not null then
+    execute 'select count(*) from public.list_held()' into v_held;
+  end if;
+  return v_held + (select count(*) from public.posts where status = 'visible' and not approved)
        + (select count(*) from public.posts p
           where (p.status = 'hidden' and p.hidden_by is null)
              or (p.status = 'visible' and exists (select 1 from public.flags f where f.kind = 'post' and f.item_id = p.id and f.resolved_at is null)))

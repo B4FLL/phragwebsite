@@ -18,11 +18,15 @@ alter table public.reports drop constraint if exists reports_area_acres_check;
 alter table public.reports add constraint reports_area_acres_check
   check (area_acres is null or (area_acres > 0 and area_acres <= 100000));
 
+-- Notes held for a moderator stay out of the view (auto-moderation.sql; schema.sql adds it too).
+alter table public.reports add column if not exists held_reason text;
+
 -- The public view gets the new column (at the end; schema.sql defines the same view the same way,
 -- and adds the columns it needs, so either file can be re-run).
 create or replace view public.public_reports as
   select id, round(lat::numeric, 2)::float8 as lat, round(lng::numeric, 2)::float8 as lng,
-         observed_on, id_guess, patch_size, notes, status, expert_note, created_at, area_acres, plant_stage
+         observed_on, id_guess, patch_size, case when held_reason is null then notes end as notes,
+         status, expert_note, created_at, area_acres, plant_stage
   from public.reports
   where status <> 'rejected' and not private;
 grant select on public.public_reports to anon, authenticated;
@@ -48,6 +52,8 @@ create table if not exists public.site_events (
     or (kind = 'treatment' and method is not null and outcome is not null and condition is null))
 );
 create index if not exists site_events_site on public.site_events (site);
+-- Why the notes are held for a moderator (auto-moderation.sql): held notes and "done by" stay out of the view.
+alter table public.site_events add column if not exists held_reason text;
 alter table public.site_events enable row level security;
 
 -- Who added it comes from the sign-in, never from the browser. Spam limit like limit_reports():
@@ -153,11 +159,12 @@ create trigger reports_drop_history after delete on public.reports
   for each row execute function public.drop_report_history();
 
 -- ---------- What the public sees ----------
--- Everything except who added it. by_expert marks entries from an approved expert; is_mine tells
+-- Everything except who added it (and text held for a moderator, auto-moderation.sql). by_expert marks entries from an approved expert; is_mine tells
 -- the signed-in viewer which entries are theirs (they, experts and editors may update or delete them).
 create or replace view public.public_site_events as
-  select e.id, e.created_at, e.site, e.kind, e.happened_on, e.condition, e.method, e.done_by,
-         e.outcome, e.notes,
+  select e.id, e.created_at, e.site, e.kind, e.happened_on, e.condition, e.method,
+         case when e.held_reason is null then e.done_by end as done_by,
+         e.outcome, case when e.held_reason is null then e.notes end as notes,
          (e.user_id is not null and (
             exists (select 1 from public.experts x where x.user_id = e.user_id)
             or exists (select 1 from public.member_emails m

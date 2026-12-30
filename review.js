@@ -231,6 +231,8 @@
     fact("Patch size", (SIZES[r.patch_size] || r.patch_size) + (r.area_acres ? ` · about ${Number(r.area_acres).toLocaleString(undefined, { maximumFractionDigits: 2 })} acre${Number(r.area_acres) === 1 ? "" : "s"}` : ""));
     if (r.plant_stage) fact("Looked like", STAGES[r.plant_stage] || r.plant_stage);
     fact("Notes", r.notes || "None");
+    // Held by the automatic text check (supabase/auto-moderation.sql): not on the public map yet.
+    if (r.held_reason && r.notes) fact("Notes on the map", `Hidden from the public: they have ${r.held_reason}. Allow or remove them under "Held for a check" on the Report Phragmites page.`);
     fact("Reported by", (r.reporter || "No name given") + (r.landowner ? " · owns or manages this land" : ""));
     if (r.private) fact("Public map", "Hidden: the landowner asked to keep it off the public map. Don't share the exact spot.");
     // Email given by the reporter (only experts can read it). Opens a ready-to-send email.
@@ -296,6 +298,9 @@
     const link = el("a", { href: src, target: "_blank", rel: "noopener" }, el("img", { src, alt: "Photo sent with this report" }));
     link.querySelector("img").addEventListener("error", () => { box.textContent = ""; box.append(el("p", { className: "rv-muted" }, "The photo couldn't be loaded.")); });
     box.append(link);
+    // The photo check (photo-check.js): blurred while checked and if it may be inappropriate, with a
+    // Show button (only experts see this page).
+    if (window.phragPhotoCheck) window.phragPhotoCheck.guard(link.querySelector("img"), { key: r.photo_path, canShow: true });
   }
 
   // On a phone the detail covers the list. Opening it adds a history entry, so the browser's
@@ -510,7 +515,7 @@
         occurrenceID: `phragmites-project-utah:report:${r.id}`, basisOfRecord: "HumanObservation", scientificName: name, taxonRank: rank,
         eventDate: r.observed_on, decimalLatitude: (+r.lat).toFixed(6), decimalLongitude: (+r.lng).toFixed(6), geodeticDatum: "WGS84",
         countryCode: "US", stateProvince: "Utah", identificationVerificationStatus: "verified by expert",
-        identificationRemarks: r.expert_note || "", occurrenceRemarks: [`Patch size: ${SIZES[r.patch_size] || r.patch_size}`, r.notes].filter(Boolean).join(". "),
+        identificationRemarks: r.expert_note || "", occurrenceRemarks: [`Patch size: ${SIZES[r.patch_size] || r.patch_size}`, r.held_reason ? null : r.notes].filter(Boolean).join(". "), // held notes aren't shared
         organismQuantity: r.area_acres || "", organismQuantityType: r.area_acres ? "acres" : "",
         recordedBy: "Phragmites Project community reporter", institutionCode: "Phragmites Project (Utah)",
         datasetName: "Phragmites Project community reports", modified: (r.created_at || "").slice(0, 10),

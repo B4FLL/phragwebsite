@@ -27,6 +27,12 @@ let pending = [];        // photos waiting for approval: all of them for moderat
 let emails = {};         // moderators only: post/comment id -> the sign-in email of whoever wrote it
 let flagKinds = {};      // moderators only: reported item id -> "post" or "comment"
 const isMod = () => !!(me && (me.isExpert || me.isEditor));
+let heldReady = false;   // has supabase/auto-moderation.sql been run? (held text, photo flags)
+const textCheck = (t) => (window.phragTextCheck ? window.phragTextCheck(t) : null); // text-check.js
+const photoCheck = window.phragPhotoCheck; // photo-check.js
+// An error about a column the database doesn't have yet (an older SQL setup).
+const missingColumn = (error, col) => !!error && (error.code === "PGRST204" || error.code === "42703") && (error.message || "").includes(col);
+const DEMO_PHOTO_FLAGS = "phragPhotoFlags";
 
 // ---------- Tiny DOM helper ----------
 function h(tag, props, ...kids) {
@@ -72,7 +78,7 @@ const store = {
           lat: p.precise ? p.lat : round(p.lat),
           lng: p.precise ? p.lng : round(p.lng),
           is_mine: !!me && p.user_id === me.id,
-          comment_count: comments.filter((c) => c.post_id === p.id && c.status === "visible").length,
+          comment_count: comments.filter((c) => c.post_id === p.id && c.status === "visible" && !c.held_reason).length,
         }))
         .reverse();
     }
@@ -82,7 +88,8 @@ const store = {
     return data.map((p) => ({ ...p, imageUrl: urls[p.image_path] || "" }));
   },
 
-  async createPost(post, blob) {
+  // photoHold: the photo check wasn't sure, so the post waits for a moderator.
+  async createPost(post, blob, photoHold) {
     if (demo) {
       const image_url = await new Promise((res, rej) => {
         const r = new FileReader();
@@ -93,11 +100,15 @@ const store = {
       const all = readDemo(DEMO_POSTS);
       // Same rule as supabase/moderation.sql: experts, editors and members with 3 approved photos
       // go straight up; everyone else waits for a moderator.
-      const approved = me.isExpert || me.isEditor
+      let approved = me.isExpert || me.isEditor
         || all.filter((p) => p.user_id === me.id && p.status === "visible" && p.approved !== false).length >= 3;
+      // Same as supabase/auto-moderation.sql: a caption or name the text check catches is held too.
+      const textHit = isMod() ? null : textCheck(`${post.caption || ""} ${post.author_name}`);
+      const held_reason = [photoHold && "the photo check", textHit].filter(Boolean).join("; ") || null;
+      if (held_reason) approved = false;
       const id = "demo-" + Date.now();
       all.push({ ...post, id, created_at: new Date().toISOString(), user_id: me.id, email: me.email,
-        image_url, status: "visible", approved, author_is_expert: me.isExpert });
+        image_url, status: "visible", approved, held_reason, photo_cleared: false, author_is_expert: me.isExpert });
       writeDemo(DEMO_POSTS, all);
       return { id };
     }
@@ -113,7 +124,13 @@ const store = {
       if (again.error) throw up.error;
       image_path = old;
     }
-    const { error } = await sb.from("posts").insert({ ...post, user_id: me.id, image_path });
+    const row = { ...post, user_id: me.id, image_path };
+    if (photoHold) row.held_reason = "photo"; // any value: the database writes its own reason
+    let { error } = await sb.from("posts").insert(row);
+    if (missingColumn(error, "held_reason")) { // auto-moderation.sql not run yet
+      delete row.held_reason;
+      ({ error } = await sb.from("posts").insert(row));
+    }
     if (error) {
       await sb.storage.from(BUCKET).remove([image_path]); // don't leave an orphan photo behind
       throw error;
@@ -131,9 +148,11 @@ const store = {
         .map((p) => ({ ...p, imageUrl: p.image_url, is_mine: p.user_id === me.id }))
         .reverse();
     }
-    const { data, error } = await sb.from("posts")
-      .select("id,created_at,user_id,author_name,lat,lng,precise,taken_on,id_guess,caption,image_path")
+    const ask = (cols) => sb.from("posts").select(cols)
       .eq("status", "visible").eq("approved", false).order("created_at", { ascending: false }).limit(100);
+    const COLS = "id,created_at,user_id,author_name,lat,lng,precise,taken_on,id_guess,caption,image_path";
+    let { data, error } = await ask(COLS + ",held_reason");
+    if (missingColumn(error, "held_reason")) ({ data, error } = await ask(COLS));
     if (error) { console.error(error); return []; }
     const urls = await photoUrls(BUCKET, data.map((p) => p.image_path).filter((x) => SAFE_PATH.test(x)));
     return data.map((p) => ({ ...p, imageUrl: urls[p.image_path] || "", is_mine: p.user_id === me.id }));
@@ -145,6 +164,7 @@ const store = {
       const row = all.find((r) => r.id === id);
       if (!row) throw { message: "That photo is gone. Someone may have already handled it." };
       row.approved = true;
+      row.photo_cleared = true; // a moderator has seen it: no more blurring
       writeDemo(DEMO_POSTS, all);
       return;
     }
@@ -217,22 +237,29 @@ const store = {
     return data;
   },
 
+  // Public comments, plus your own held ones (only you see those, marked as waiting).
   async listComments(postId) {
     if (demo) {
       return readDemo(DEMO_COMMENTS)
-        .filter((c) => c.post_id === postId && c.status === "visible")
+        .filter((c) => c.post_id === postId && c.status === "visible" && (!c.held_reason || (me && c.user_id === me.id)))
         .map((c) => ({ ...c, is_mine: !!me && c.user_id === me.id }));
     }
     const { data, error } = await sb.from("public_comments").select("*").eq("post_id", postId).order("created_at");
     if (error) throw error;
-    return data;
+    if (!me || !heldReady) return data;
+    const own = await sb.from("comments").select("id,post_id,created_at,author_name,body,held_reason")
+      .eq("post_id", postId).eq("user_id", me.id).eq("status", "visible").not("held_reason", "is", null);
+    if (own.error) { console.error(own.error); return data; }
+    return [...data, ...own.data.map((c) => ({ ...c, is_mine: true, author_is_expert: false }))]
+      .sort((a, b) => a.created_at.localeCompare(b.created_at));
   },
 
   async createComment(postId, author_name, body) {
     if (demo) {
       const all = readDemo(DEMO_COMMENTS);
       all.push({ id: "democ-" + Date.now(), post_id: postId, created_at: new Date().toISOString(), user_id: me.id,
-        email: me.email, author_name, body, status: "visible", author_is_expert: me.isExpert });
+        email: me.email, author_name, body, status: "visible", author_is_expert: me.isExpert,
+        held_reason: isMod() ? null : textCheck(`${body} ${author_name}`) });
       writeDemo(DEMO_COMMENTS, all);
       return;
     }
@@ -304,6 +331,71 @@ const store = {
       ...c.data.map((x) => ({ table: "comments", id: x.id, userId: x.user_id, who: x.author_name, text: x.body, at: x.created_at, postId: x.post_id,
         auto: modReady && !x.hidden_by })),
     ];
+  },
+
+  // This browser blurred a public photo: put it in the moderators' list (never hides it).
+  async autoFlag(postId, score) {
+    if (demo) {
+      const all = readDemo(DEMO_PHOTO_FLAGS);
+      if (!all.some((f) => f.post_id === postId)) all.push({ post_id: postId, score, created_at: new Date().toISOString() });
+      writeDemo(DEMO_PHOTO_FLAGS, all);
+      return;
+    }
+    const { error } = await sb.rpc("auto_flag_photo", { p_post: postId, p_score: score });
+    if (error) console.warn(error);
+  },
+
+  // Moderators: everything the automatic checks held (supabase/auto-moderation.sql's list_held).
+  // null when that SQL hasn't been run yet.
+  async listHeld() {
+    if (demo) {
+      const posts = readDemo(DEMO_POSTS);
+      const flagged = readDemo(DEMO_PHOTO_FLAGS).flatMap((f) => {
+        const p = posts.find((x) => x.id === f.post_id && x.status === "visible" && x.approved !== false && !x.photo_cleared);
+        return p ? [{ kind: "photo", id: p.id, created_at: f.created_at, reason: "the photo check", body: p.caption, author: p.author_name,
+          imageUrl: p.image_url, score: f.score }] : [];
+      });
+      const comments = readDemo(DEMO_COMMENTS).filter((c) => c.held_reason && c.status === "visible")
+        .map((c) => ({ kind: "comment", id: c.id, created_at: c.created_at, reason: c.held_reason, body: c.body, author: c.author_name, place: "post-" + c.post_id }));
+      const reports = JSON.parse(localStorage.getItem("phragReports") || "[]").filter((r) => r.held_reason)
+        .map((r) => ({ kind: "report", id: r.id, created_at: r.created_at, reason: r.held_reason, body: r.notes, place: "report-" + r.id }));
+      const events = JSON.parse(localStorage.getItem("phragSiteEvents") || "[]").filter((e) => e.held_reason)
+        .map((e) => ({ kind: "event", id: e.id, created_at: e.created_at, reason: e.held_reason,
+          body: [e.done_by, e.notes].filter(Boolean).join(" · "), place: e.site }));
+      return [...comments, ...reports, ...events, ...flagged].sort((a, b) => b.created_at.localeCompare(a.created_at));
+    }
+    const { data, error } = await sb.rpc("list_held");
+    if (error) {
+      if (["PGRST202", "42883"].includes(error.code) || error.status === 404) return null;
+      throw error;
+    }
+    const photos = data.filter((x) => x.kind === "photo" && SAFE_PATH.test(x.image_path || ""));
+    const urls = photos.length ? await photoUrls(BUCKET, photos.map((x) => x.image_path)) : {};
+    return data.map((x) => ({ ...x, imageUrl: urls[x.image_path] || "" }));
+  },
+
+  async releaseHeld(kind, id, allow) {
+    if (demo) {
+      if (kind === "photo") {
+        writeDemo(DEMO_PHOTO_FLAGS, readDemo(DEMO_PHOTO_FLAGS).filter((f) => f.post_id !== id));
+        const all = readDemo(DEMO_POSTS);
+        const row = all.find((p) => p.id === id);
+        if (row) { if (allow) row.photo_cleared = true; else row.status = "hidden"; }
+        writeDemo(DEMO_POSTS, all);
+        return;
+      }
+      const key = { comment: DEMO_COMMENTS, report: "phragReports", event: "phragSiteEvents" }[kind];
+      const all = readDemo(key);
+      const row = all.find((r) => r.id === id);
+      if (row) {
+        row.held_reason = null;
+        if (!allow && kind === "comment") row.status = "hidden";
+        if (!allow && kind !== "comment") { row.notes = null; if (kind === "event") row.done_by = null; }
+      }
+      writeDemo(key, all);
+      return;
+    }
+    await rpc("release_held", { p_kind: kind, p_id: id, p_allow: allow });
   },
 
   async restore(table, id) {
@@ -542,14 +634,26 @@ function appendMore(feed) {
   feed.append(btn);
 }
 
+// The photo check (photo-check.js) on a photo: blurred while checked, heavily blurred if it may be
+// inappropriate. Moderators get a Show button. Without photo-check.js the photo just shows.
+function guardPhoto(img, opts) {
+  if (photoCheck && img) photoCheck.guard(img, { canShow: isMod(), ...opts });
+}
+const heldText = (reason) => `It has ${reason}, so a moderator will check it before anyone else sees it.`;
+
 function renderPost(p) {
   const card = h("article", { className: "post", id: "post-" + p.id });
   const head = h("div", { className: "post-head" }, h("span", { className: "who" }, p.author_name), emailTag(p.id));
   if (p.author_is_expert) head.append(badge());
   head.append(h("span", { className: "tag" }, ID_LABELS[p.id_guess] || ""));
   card.append(head);
-  if (p.imageUrl) card.append(h("img", { className: "post-photo", src: p.imageUrl, loading: "lazy",
-    alt: p.caption ? "Phragmites photo: " + p.caption : "Photo of Phragmites" }));
+  if (p.imageUrl) {
+    const img = h("img", { className: "post-photo", src: p.imageUrl, loading: "lazy",
+      alt: p.caption ? "Phragmites photo: " + p.caption : "Photo of Phragmites" });
+    card.append(img);
+    guardPhoto(img, { key: p.image_path || p.id, cleared: p.photo_cleared || p.author_is_expert,
+      onFlag: (score) => store.autoFlag(p.id, score) });
+  }
 
   const body = h("div", { className: "post-body" });
   if (p.caption) body.append(h("p", {}, p.caption));
@@ -603,7 +707,9 @@ async function renderComments(p, panel, toggle) {
     if (emails[c.id]) who.append(emailTag(c.id), " ");
     if (c.author_is_expert) who.append(badge(), " ");
     who.append(h("span", { className: "meta" }, when(c.created_at)));
+    if (c.held_reason) who.append(h("span", { className: "held-tag" }, "Waiting for a moderator"));
     row.append(who, h("p", {}, c.body), ...flagNote(c.id));
+    if (c.held_reason) row.append(h("p", { className: "small" }, "Only you can see this comment for now. " + heldText(c.held_reason)));
     const acts = h("div", { className: "actions" });
     if (me && (me.isExpert || me.isEditor) && !c.is_mine) acts.append(actionBtn("Hide", "", async () => {
       if (!confirm("Hide this comment from the public?")) return;
@@ -638,6 +744,7 @@ async function renderComments(p, panel, toggle) {
     // "required" accepts a field of only spaces, and the database would refuse it with no reason given.
     if (!name.value.trim()) { msg.textContent = "Please type your name."; name.focus(); return; }
     if (!text.value.trim()) { msg.textContent = "Please type a comment."; text.focus(); return; }
+    if (window.phragHeldWarning && window.phragHeldWarning(form, `${text.value.trim()} ${name.value.trim()}`, isMod())) return;
     send.disabled = true;
     try {
       localStorage.setItem("phragName", name.value.trim());
@@ -699,6 +806,7 @@ function renderMyPending(note) {
   for (const p of mine) {
     list.append(modRow({ label: "Your photo", who: p.author_name, at: p.created_at, text: p.caption || "(no caption)",
       imageUrl: p.imageUrl, alt: "Your photo waiting for approval",
+      extras: p.held_reason ? [h("p", { className: "small" }, heldText(p.held_reason))] : [],
       buttons: [actionBtn("Delete", "danger", async () => {
         if (!confirm("Delete your photo?")) return;
         await store.remove("posts", p.id, p.image_path); await reload();
@@ -744,13 +852,15 @@ async function renderHidden() {
       row = modRow({ label: "Photo", who: p.author_name, email: pendEmails[p.id], at: p.created_at,
         text: `${ID_LABELS[p.id_guess] || ""} · seen ${day(p.taken_on)} · ${p.caption || "(no caption)"}`,
         imageUrl: p.imageUrl, alt: p.caption ? "Waiting photo: " + p.caption : "Photo waiting for approval",
-        extras: [h("p", { className: "small" }, where)],
+        extras: [p.held_reason ? h("p", { className: "flagged" }, `Held by the automatic check: it has ${p.held_reason}.`) : null,
+          h("p", { className: "small" }, where)].filter(Boolean),
         buttons: [
           actionBtn("Approve", "", async () => { await store.approve(p.id); await reload(); say("Photo approved: it's on the public feed now."); }),
           actionBtn("Hide", "", async () => { await store.hide("posts", p.id); await reload(); say("Photo hidden. It's in Hidden items if you change your mind."); }),
           blockBtn("post", p.id, p.user_id, () => row.querySelector(".mod-actions")),
         ].filter(Boolean) });
       pl.append(row);
+      guardPhoto(row.querySelector("img"), { key: p.image_path || p.id, flagged: /photo check/.test(p.held_reason || "") });
     }
 
     // Reported, still public
@@ -777,6 +887,7 @@ async function renderHidden() {
           p.author_is_expert || p.is_mine ? null : blockBtn("post", p.id, null, () => row.querySelector(".mod-actions")),
         ].filter(Boolean) });
       rl.append(row);
+      guardPhoto(row.querySelector("img"), { key: p.image_path || p.id, cleared: p.photo_cleared });
     }
     for (const c of reportedComments) {
       let row;
@@ -811,6 +922,10 @@ async function renderHidden() {
     }
   }
 
+  // Held for a check (supabase/auto-moderation.sql)
+  $("held-panel").hidden = !heldReady;
+  if (heldReady) await renderHeld(say);
+
   // Hidden items
   $("hidden-count").textContent = items.length;
   list.textContent = "";
@@ -840,9 +955,49 @@ async function renderHidden() {
         blockBtn(kind, it.id, it.userId, () => row.querySelector(".mod-actions")),
       ].filter(Boolean) });
     list.append(row);
+    guardPhoto(row.querySelector("img"), { key: it.imagePath || it.id });
   }
   if (location.hash === "#moderation" && !modScrolled) { modScrolled = true; $("moderation").scrollIntoView(); }
   labelAccount(document.querySelector(".nav-account"), me); // the menu's number follows what's left
+}
+
+// What the automatic checks held: allow it, or hide/remove it. Each decision is logged.
+const HELD_KINDS = {
+  comment: { label: "Comment", allow: "Allow", remove: "Hide", allowed: "Comment allowed: everyone can see it now.", removed: "Comment hidden. It's in Hidden items if you change your mind." },
+  report: { label: "Notes on a map report", allow: "Allow", remove: "Remove the notes", allowed: "Notes allowed: they show on the map now.", removed: "Notes removed. The report stays on the map." },
+  event: { label: "Notes on a site check or treatment", allow: "Allow", remove: "Remove the notes", allowed: "Notes allowed: they show in the site's history now.", removed: "Notes removed. The entry stays in the history." },
+  photo: { label: "Photo blurred by the photo check", allow: "Looks fine", remove: "Hide photo", allowed: "Photo marked as fine: it won't be blurred any more.", removed: "Photo hidden. It's in Hidden items if you change your mind." },
+};
+async function renderHeld(say) {
+  const list = $("held-list");
+  let held;
+  try { held = await store.listHeld(); }
+  catch (e) { console.error(e); list.textContent = "Couldn't load held items."; return; }
+  held = held || [];
+  list.textContent = "";
+  $("held-count").textContent = held.length;
+  if (held.length) $("held-panel").open = true;
+  else list.append(h("p", { className: "small" }, "Nothing is held right now."));
+  for (const x of held) {
+    const k = HELD_KINDS[x.kind];
+    if (!k) continue;
+    const extras = [h("p", { className: "flagged" }, x.kind === "photo"
+      ? `A visitor's browser blurred it${x.score != null ? ` (score ${Math.round(x.score * 100)}%)` : ""}. Nobody else's view changes until you decide.`
+      : `Held because it has ${x.reason}.`)];
+    if (x.kind === "photo") extras.push(h("p", { className: "small" }, h("a", { href: "#post-" + x.id }, "Show it in the feed")));
+    if (x.kind === "comment" && x.place) extras.push(h("p", { className: "small" }, h("a", { href: "#" + x.place }, "Show its photo in the feed")));
+    else if (x.place) extras.push(h("p", { className: "small" }, h("a", { href: "map.html?site=" + encodeURIComponent(x.place) }, "Show it on the map")));
+    const decide = (allow) => async () => {
+      await store.releaseHeld(x.kind, x.id, allow);
+      await reload();
+      say(allow ? k.allowed : k.removed);
+    };
+    const row = modRow({ label: k.label, who: x.author || "a visitor", at: x.created_at, text: x.body || "(no text)",
+      imageUrl: x.imageUrl, alt: "Photo blurred by the photo check", extras,
+      buttons: [actionBtn(k.allow, "", decide(true)), actionBtn(k.remove, "danger", decide(false))] });
+    list.append(row);
+    if (x.kind === "photo") guardPhoto(row.querySelector("img"), { flagged: true });
+  }
 }
 
 // Chips show the current choice by colour, and tell screen readers with aria-pressed.
@@ -905,6 +1060,7 @@ function initPickMap() {
 
 function closeComposer() {
   form.reset();
+  if (window.phragHeldWarning) window.phragHeldWarning.clear(form);
   form.hidden = true;
   $("preview").hidden = true;
   $("post-msg").textContent = "";
@@ -981,6 +1137,7 @@ $("addr-input").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.
 // Photos carry their GPS position and date. We read them here, then the saved copy is
 // re-drawn without that hidden data.
 form.photo.addEventListener("change", async () => {
+  if (photoCheck && !isMod()) photoCheck.warm(); // ready by the time they press Post
   const file = form.photo.files[0];
   if (!file) return;
   $("post-msg").textContent = "";
@@ -1047,6 +1204,7 @@ form.addEventListener("submit", async (e) => {
   if (!pin) { msg.textContent = "Place the pin where the photo was taken."; return; }
   if (!form.author_name.value.trim()) { msg.textContent = "Please type the name to show with your post."; form.author_name.focus(); return; }
   const { lat, lng } = pin.getLatLng();
+  if (window.phragHeldWarning && window.phragHeldWarning(form, `${form.caption.value.trim()} ${form.author_name.value.trim()}`, isMod())) return;
   const submit = form.querySelector("[type=submit]");
   submit.disabled = true;
   msg.textContent = "Posting…";
@@ -1054,14 +1212,29 @@ form.addEventListener("submit", async (e) => {
     const name = form.author_name.value.trim();
     localStorage.setItem("phragName", name);
     const blob = await shrink(file);
+    // The photo check (photo-check.js, in this browser). Experts and editors skip it.
+    let photoHold = false;
+    if (photoCheck && !isMod()) {
+      msg.textContent = "Checking the photo…";
+      const result = await photoCheck.scoreBlob(blob);
+      if (result && result.verdict === "block") {
+        msg.textContent = "This photo can't be posted: our automatic photo check says it may be inappropriate. If that's a mistake, try another photo of the plants.";
+        return;
+      }
+      photoHold = !!(result && result.verdict === "hold");
+      msg.textContent = "Posting…";
+    }
     const made = await store.createPost({
       author_name: name, lat, lng, precise: form.precise.checked, taken_on: form.taken_on.value,
       id_guess: form.id_guess.value, caption: form.caption.value.trim() || null,
-    }, blob) || {};
+    }, blob, photoHold) || {};
     closeComposer();
     await reload();
-    if (pending.some((p) => p.is_mine && (p.id === made.id || p.image_path === made.image_path))) {
-      renderMyPending("Thanks! Your photo was sent to a moderator. It will appear for everyone once it's approved, usually within a day or two. Members' photos go up straight away after 3 are approved.");
+    const mine = pending.find((p) => p.is_mine && (p.id === made.id || p.image_path === made.image_path));
+    if (mine) {
+      renderMyPending(mine.held_reason
+        ? `Thanks! Your photo was sent to a moderator first: ${heldText(mine.held_reason).replace(/^It/, "it")} This usually takes a day or two.`
+        : "Thanks! Your photo was sent to a moderator. It will appear for everyone once it's approved, usually within a day or two. Members' photos go up straight away after 3 are approved.");
       $("my-pending").scrollIntoView({ behavior: "smooth", block: "start" });
     }
   } catch (err) {
@@ -1080,6 +1253,12 @@ form.addEventListener("submit", async (e) => {
   if (me) { // is supabase/moderation.sql set up? (count_moderation answers 0 for non-moderators)
     const { missing, error } = await access("count_moderation");
     modReady = !missing && !error;
+  }
+  // Is supabase/auto-moderation.sql set up? (held text and photo flags)
+  if (demo) heldReady = true;
+  else if (me) {
+    const { error } = await sb.from("comments").select("held_reason").limit(1);
+    heldReady = !error;
   }
   $("share-btn").hidden = !me;
   $("signin-link").hidden = !!me;

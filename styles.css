@@ -594,3 +594,20 @@ body:not(.editing) #experts p[data-edit]:empty { display: none; }
 .life-stage .credit { display: block; margin-top: 8px; color: var(--muted); font-size: 0.78rem; }
 @media (max-width: 900px) { .life-grid { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 480px) { .life-grid { grid-template-columns: 1fr; } .life-stage img { aspect-ratio: 4 / 3; } }
+
+/* Photo check (photo-check.js): blurred while being checked, heavily blurred if it may be
+   inappropriate. Only moderators get a Show button. */
+.photo-guard { position: relative; overflow: hidden; }
+.photo-guard > img { transition: filter 0.2s; }
+.photo-guard.checking > img { filter: blur(14px); }
+.photo-guard.flagged:not(.shown) > img { filter: blur(48px) grayscale(0.6); transform: scale(1.15); }
+.photo-guard-note {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px; padding: 12px; text-align: center; color: #fff; font-weight: 600; background: rgba(20, 25, 20, 0.45);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+.photo-guard.checking .photo-guard-note { background: rgba(20, 25, 20, 0.15); font-weight: 400; }
+.photo-guard-note button { font: inherit; font-weight: 600; padding: 4px 14px; border-radius: 6px; border: 1px solid #fff; background: rgba(0, 0, 0, 0.35); color: #fff; cursor: pointer; }
+/* A heads-up under a form before held text is sent ("a moderator will check it first"). */
+.text-warning { margin: 8px 0 0; padding: 8px 10px; border-left: 4px solid #c58b00; background: #fff7e0; color: #4a3800; border-radius: 4px; }
+.held-tag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 10px; background: #fff0c2; color: #5a4300; font-size: 0.85em; }

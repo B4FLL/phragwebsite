@@ -58,12 +58,15 @@ alter table public.reports add constraint reports_plant_stage_check
   check (plant_stage is null or plant_stage in ('green', 'flowering', 'seeds', 'dead'));
 alter table public.reports add column if not exists landowner boolean not null default false;
 alter table public.reports add column if not exists private boolean not null default false;
+-- Why the notes are held for a moderator (auto-moderation.sql); held notes stay off the public map.
+alter table public.reports add column if not exists held_reason text;
 
 -- Public map reads this view: coordinates rounded to 2 decimals (~1 km) to
 -- protect private land, and rejected reports are hidden.
 create or replace view public.public_reports as
   select id, round(lat::numeric, 2)::float8 as lat, round(lng::numeric, 2)::float8 as lng,
-         observed_on, id_guess, patch_size, notes, status, expert_note, created_at, area_acres, plant_stage
+         observed_on, id_guess, patch_size, case when held_reason is null then notes end as notes,
+         status, expert_note, created_at, area_acres, plant_stage
   from public.reports
   where status <> 'rejected' and not private;
 

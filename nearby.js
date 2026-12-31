@@ -142,6 +142,7 @@
     followCam = false;
     $("nearby-recenter").hidden = false;
     map.setView(x.m.getLatLng(), Math.max(map.getZoom(), 15));
+    if (!shown.hasLayer(x.m)) x.m.addTo(shown); // older records are hidden by default; show this one
     x.m.openPopup();
   }
 
@@ -213,7 +214,7 @@
     alerted = new Set();
     followCam = true;
     box.classList.add("on");
-    $("nearby-btn").textContent = "Stop following me";
+    $("nearby-btn").textContent = "⏹ Stop following me";
     $("nearby-btn").setAttribute("aria-pressed", "true");
     say("Finding you… (allow location if your browser asks)");
     $("nearby-more").hidden = false;
@@ -257,7 +258,7 @@
     dot = ring = accuracy = null;
     if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
     box.classList.remove("on");
-    $("nearby-btn").textContent = "Start following me";
+    $("nearby-btn").textContent = "🧭 Find Phragmites near me";
     $("nearby-btn").setAttribute("aria-pressed", "false");
     $("nearby-list").textContent = "";
     $("nearby-alert").hidden = true;

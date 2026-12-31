@@ -40,6 +40,7 @@ async function check(page, label, shot) {
   const fs = await page.$('[title*="ull" i], .fullscreen-btn, a[aria-label*="ull" i]');
   if (fs) {
     await page.evaluate(() => document.querySelector('.site-nav').classList.remove('open'));
+    await page.evaluate(() => { const h = document.getElementById('map-help'); if (h) h.hidden = true; }); // first-visit help box (simpler map)
     await fs.click(); await page.waitForTimeout(400);
     const covers = await page.evaluate(() => { const w = document.querySelector('.map-wrap'); const r = w.getBoundingClientRect(); const t = document.elementFromPoint(50, 20); return { full: w.classList.contains('full'), topLeftInMap: w.contains(t), rect: [r.x, r.y, r.width, r.height] }; });
     console.log('Fullscreen:', JSON.stringify(covers));

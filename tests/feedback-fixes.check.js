@@ -72,15 +72,18 @@ const check = (name, ok, detail = "") => {
     await page.context().close();
   }
 
-  // Phone map: the gesture tip doesn't cover the Legend; plainer legend wording.
+  // Phone map: on a first visit "How to read this map" opens, and the gesture tip follows once it's
+  // closed; the tip doesn't cover the ? button; grey dots are explained in plain words.
   {
     const page = await newPage({ ...devices["iPhone 13"] });
     await page.goto(`${URL}/map.html`, { waitUntil: "networkidle" });
+    await page.waitForSelector("#map-help:not([hidden])");
+    await page.click("#map-help-ok");
     await page.waitForSelector("#map-hint:not([hidden])");
     const box = (s) => page.evaluate((s) => { const r = document.querySelector(s).getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; }, s);
-    const h = await box("#map-hint"), lg = await box(".map-legend");
-    check("On a phone the map tip doesn't cover the Legend button", h.r <= lg.l || lg.r <= h.l || h.b <= lg.t || lg.b <= h.t);
-    check("Legend explains grey dots in plain words", (await page.textContent(".map-legend")).includes("type unknown"));
+    const h = await box("#map-hint"), lg = await box("#help-btn");
+    check("On a phone the map tip doesn't cover the ? button", h.r <= lg.l || lg.r <= h.l || h.b <= lg.t || lg.b <= h.t);
+    check("Grey dots are explained in plain words", (await page.textContent("#map-help")).includes("not sure"));
     check("Herd panel no longer says the count is what a herd can graze", !(await page.textContent(".panel")).includes("roughly what it can graze"));
     await page.context().close();
   }

@@ -51,7 +51,7 @@ const settle = (page) => page.waitForTimeout(1200);   // smooth scrolling
     ok("iPhone, location blocked: the message is on screen right away", await onScreen(page, "#nearby-status"), text.slice(0, 60));
     ok("...it says where to turn it on, for iPhone", /Settings > Privacy & Security > Location Services/.test(text) && /Brave/.test(text));
     ok("...mentions location blockers", /block or fake your location/.test(text));
-    ok("...and the button is back to Start", (await page.textContent("#nearby-btn")) === "Start following me");
+    ok("...and the button is back to Find Phragmites near me", (await page.textContent("#nearby-btn")) === "🧭 Find Phragmites near me");
     await page.screenshot({ path: OUT + "/nearby-iphone-blocked.png" });
     await page.click("#nearby-btn");
     await settle(page);

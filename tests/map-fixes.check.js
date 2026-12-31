@@ -5,6 +5,8 @@
 // adding a herd, short searches, unknown sizes, and review-dashboard keyboard focus.
 // Demo mode only (config.js is replaced). Run as in docs/testing.md.
 const { chromium } = require("playwright");
+// The map panel folds most of its sections (simpler map, Dec 2026): open the one holding a control first.
+const unfold = (pg, sel) => pg.evaluate((s) => { const d = document.querySelector(s); const f = d && d.closest("details"); if (f) f.open = true; }, sel);
 const fs = require("fs");
 const SP = process.env.OUT_DIR || "/tmp";
 const URL = process.env.TARGET_URL || "http://localhost:8000";
@@ -74,6 +76,7 @@ const inUtah = (c) => c.lat > 36.9 && c.lat < 42.1 && c.lng > -114.1 && c.lng < 
     ok("Escape inside the report form closes it and removes the pin",
       await page.locator("#report-form").isHidden() && await page.evaluate(() => !document.querySelector(".report-pin")));
 
+    await unfold(page, "#herd-btn");
     await page.click("#herd-btn");
     ok("Herd form: date is today in Utah on a Utah evening", await page.inputValue("#herd-form [name=seen_on]") === "2026-12-08");
     await page.fill("#herd-form [name=name]", "North pasture");
@@ -83,6 +86,7 @@ const inUtah = (c) => c.lat > 36.9 && c.lat < 42.1 && c.lng > -114.1 && c.lng < 
     ok("Stats line counts a new herd without a reload", /1 cow herd/.test(await page.locator("#stats").innerText()));
 
     await page.evaluate(() => { document.querySelector(".panel-fold").open = true; });   // "Share and download" fold
+    await unfold(page, "#dl-csv");
     const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#dl-csv")]);
     const csv = fs.readFileSync(await dl.path(), "utf8").trim().split(/\r?\n/);
     const head = csv[0].replace(/^﻿/, "").split(",");

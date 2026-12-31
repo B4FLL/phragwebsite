@@ -4,6 +4,8 @@
 // Demo mode, plus a made-up database address (fakeproj.invalid) answered by this script for the
 // "SQL not run yet" cases. *.supabase.co is blocked. Run as in docs/testing.md.
 const { chromium } = require("playwright");
+// The map panel folds most of its sections (simpler map, Dec 2026): open the one holding a control first.
+const unfold = (pg, sel) => pg.evaluate((s) => { const d = document.querySelector(s); const f = d && d.closest("details"); if (f) f.open = true; }, sel);
 const fs = require("fs");
 const URL = process.env.TARGET_URL || "http://localhost:8000";
 const OUT = process.env.OUT_DIR || "/tmp";
@@ -43,14 +45,15 @@ async function demoPage(browser, { member = false, width = 1280 } = {}) {
 const marker = (page, site) => page.evaluate((s) => {
   const x = markers.find((m) => m.site === s);
   if (!x) return null;
-  const layers = x.m.getLayers ? x.m.getLayers() : [x.m];
-  return { old: x.old, gone: x.gone, rings: layers.length, radii: layers.map((l) => l.getRadius()), fill: layers[layers.length - 1].options.fillOpacity, rec: x.rec };
+  const el = x.m.getElement ? x.m.getElement() : null;
+  return { old: x.old, gone: x.gone, pin: x.m instanceof L.Marker, ring: x.m instanceof L.FeatureGroup, fill: x.m.options.fillOpacity, pinClass: el && el.querySelector(".rp-pin") ? el.querySelector(".rp-pin").className : "", rec: x.rec };
 }, site);
 const openPopup = async (page, site) => {
   await page.evaluate(() => map.closePopup());
   await page.waitForFunction(() => !document.querySelector(".leaflet-popup"));
-  await page.evaluate((s) => { const x = markers.find((m) => m.site === s); map.setView(x.m.getLatLng(), 12); x.m.openPopup ? x.m.openPopup() : x.m.getLayers()[1].openPopup(); }, site);
+  await page.evaluate((s) => { const x = markers.find((m) => m.site === s); map.setView(x.m.getLatLng(), 12); if (!shown.hasLayer(x.m)) x.m.addTo(shown); x.m.openPopup(); }, site);
   await page.waitForSelector(".leaflet-popup .site-history h5");
+  await page.evaluate(() => { const d = document.querySelector(".leaflet-popup .popup-more"); if (d) d.open = true; }); // "More details" starts folded
   return page.locator(".leaflet-popup");
 };
 
@@ -63,7 +66,7 @@ const openPopup = async (page, site) => {
     const inat = await marker(page, OLD_INAT), gbif = await marker(page, GBIF), rep = await marker(page, "report-demo-1");
     ok("An old record checked recently as still there is no longer faded", inat && inat.old === false && inat.fill > 0.5, JSON.stringify(inat));
     ok("A dot whose last check found none is hollow", gbif && gbif.gone === true && gbif.fill === 0);
-    ok("A treated site gets an outer ring (report dot stays radius 9)", rep && rep.rings === 2 && rep.radii.join() === "13,9", JSON.stringify(rep && rep.radii));
+    ok("A treated site has no ring on the map any more (simpler map); the report is a pin", rep && rep.pin && !rep.ring, JSON.stringify(rep));
     ok("Stats count the checks and treatments", /3 site checks and treatments/.test(await page.textContent("#stats")));
 
     let pop = await openPopup(page, "report-demo-1");
@@ -101,14 +104,18 @@ const openPopup = async (page, site) => {
     await page.evaluate(() => load());
     await page.waitForTimeout(800);
     await page.evaluate(() => { document.querySelector(".filter-fold").open = true; });
+    await unfold(page, "#show-gone");
+    await page.check("#show-gone"); // gone sites start hidden since the simpler map
     const before = await page.evaluate(() => visibleMarkers().some((x) => x.site === "gbif-4948979374"));
     await page.uncheck("#show-gone");
     const after = await page.evaluate(() => visibleMarkers().some((x) => x.site === "gbif-4948979374"));
     ok("Unticking 'last check found none' hides those sites", before && !after);
+    await unfold(page, "#show-gone");
     await page.check("#show-gone");
 
     // Downloads carry the history.
     await page.evaluate(() => { document.querySelector(".panel-fold").open = true; });
+    await unfold(page, "#dl-csv");
     const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#dl-csv")]);
     const csv = fs.readFileSync(await dl.path(), "utf8").split(/\r\n/);
     const head = csv[0].split(",");

@@ -5,6 +5,8 @@
 // review tabs' scroll hint; photo boxes while editing; and the grazing sources in the Sources list.
 // Demo mode only (config.js is replaced). Run as in docs/testing.md.
 const { chromium } = require("playwright");
+// The map panel folds most of its sections (simpler map, Dec 2026): open the one holding a control first.
+const unfold = (pg, sel) => pg.evaluate((s) => { const d = document.querySelector(s); const f = d && d.closest("details"); if (f) f.open = true; }, sel);
 const SP = process.env.OUT_DIR || "/tmp";
 const URL = process.env.TARGET_URL || "http://localhost:8000";
 let failed = 0;
@@ -146,7 +148,7 @@ async function demoContext(browser, { member = true, width = 1280, height = 900,
 
     const shown = await page.evaluate(() => {
       const out = [];
-      map.eachLayer((l) => { if (l instanceof L.CircleMarker && l.getRadius() === 9) out.push(l.getLatLng()); });
+      for (const x of markers) if (x.site.startsWith("report-")) out.push(x.m.getLatLng());
       return out;
     });
     ok("Demo mode rounds report locations like the live map (about 1 km)", shown.length === 1 && shown[0].lat === 40.77 && shown[0].lng === -111.89, JSON.stringify(shown));
@@ -154,7 +156,7 @@ async function demoContext(browser, { member = true, width = 1280, height = 900,
     await page.focus(".leaflet-control-zoom-in");
     const z0 = await page.evaluate(() => map.getZoom());
     await page.keyboard.press("Space");
-    await page.waitForTimeout(600);
+    await page.waitForFunction((z) => map.getZoom() !== z, z0, { timeout: 5000 }).catch(() => {});
     ok("Space presses the map's zoom button", await page.evaluate(() => map.getZoom()) === z0 + 1);
 
     await page.click("#pick-btn");
@@ -176,6 +178,7 @@ async function demoContext(browser, { member = true, width = 1280, height = 900,
     await page.screenshot({ path: `${SP}/map-pin-label.png`, clip: { x: pinBox.x - 90, y: pinBox.y - 60, width: 205, height: 115 } });
 
     await page.click("#cancel-btn");
+    await unfold(page, "#herd-btn");
     await page.click("#herd-btn");
     await page.click("#herd-center-btn");
     await page.waitForTimeout(200);

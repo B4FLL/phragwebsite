@@ -7,6 +7,8 @@
 //   python3 tests/serve.py                           # in the project root
 //   NODE_PATH=~/playwright-tools/node_modules TARGET_URL=http://localhost:8000 OUT_DIR=/tmp node tests/cows.check.js
 const { chromium } = require("playwright");
+// The map panel folds most of its sections (simpler map, Dec 2026): open the one holding a control first.
+const unfold = (pg, sel) => pg.evaluate((s) => { const d = document.querySelector(s); const f = d && d.closest("details"); if (f) f.open = true; }, sel);
 const URL = process.env.TARGET_URL || "http://localhost:8000";
 const OUT = process.env.OUT_DIR || "/tmp";
 const DEMO_CONFIG = 'window.PHRAG_CONFIG = { supabaseUrl: "", supabaseKey: "" };';
@@ -36,19 +38,22 @@ const loaded = (page) => page.waitForFunction(() => document.getElementById("sta
     const page = await newPage(browser, { member: true });
     await page.goto(URL + "/map.html");
     await loaded(page);
+    await unfold(page, "#herd-admin");
     await page.waitForSelector("#herd-admin:not([hidden])");
 
-    const legend = await page.evaluate(() => ({ n: document.querySelectorAll(".map-legend li").length, text: document.querySelector(".map-legend").textContent }));
-    check("Legend lists the colors and shapes, including cow herds", legend.n >= 11 && /Invasive/.test(legend.text) && /Cow herd/.test(legend.text) && /Grazing range/.test(legend.text), `${legend.n} entries`);
+    // The legend became the kind chips plus "How to read this map" (simpler map, Dec 2026).
+    const legend = await page.evaluate(() => document.getElementById("map-help").textContent);
+    check("'How to read this map' explains the colours, pins and cow herds", /invasive/.test(legend) && /native/i.test(legend) && /Pins/.test(legend) && /cow herds/.test(legend));
 
     // Put a herd right on top of a known invasive record so the "near Phragmites" count is not zero.
     const spot = await page.evaluate(() => markers.find((m) => m.cat === "invasive").rec);
+    await unfold(page, "#herd-btn");
     await page.click("#herd-btn");
     await page.evaluate((s) => map.fire("click", { latlng: L.latLng(s.lat, s.lng) }), spot);
     await page.fill("#herd-form [name=name]", "Test herd");
     await page.fill("#herd-form [name=head_count]", "40");
     await page.click("#herd-form [type=submit]");
-    await page.waitForSelector(".herd-item");
+    await page.waitForSelector(".herd-item", { state: "attached" }) /* the herd list sits in the folded Map layers */;
     check("Saved herd appears in the list and on the map", (await page.locator(".herd-item").count()) === 1 && (await page.locator(".herd-icon").count()) === 1);
     const reach = await page.textContent(".herd-item .reach");
     check("Herd is tied to nearby Phragmites", /\d[\d,]* invasive Phragmites records? within 2 km/.test(reach), reach);
@@ -58,7 +63,7 @@ const loaded = (page) => page.waitForFunction(() => document.getElementById("sta
     await page.evaluate(() => localStorage.setItem("phragHerds", JSON.stringify([...JSON.parse(localStorage.getItem("phragHerds")), { id: "far", name: "Far herd", lat: 37.2, lng: -113.9, head_count: null, activity: "resting", seen_on: "2026-01-01", note: null }])));
     await page.reload();
     await loaded(page);
-    await page.waitForSelector(".herd-item");
+    await page.waitForSelector(".herd-item", { state: "attached" }) /* the herd list sits in the folded Map layers */;
     const texts = await page.locator(".herd-item .reach").allTextContents();
     check("A herd far from Phragmites says how far the nearest is", texts.some((t) => /No invasive Phragmites within 2 km \(nearest is [\d.]+ km away\)/.test(t) || /No invasive/.test(t)), texts.join(" | "));
 
@@ -66,12 +71,14 @@ const loaded = (page) => page.waitForFunction(() => document.getElementById("sta
 
     // Checkbox hides herds and the choice survives a reload.
     await page.click(".filter-fold summary"); // the checkboxes start folded
+    await unfold(page, "#show-herds");
     await page.uncheck("#show-herds");
     check("Unticking Cow herds hides the markers and rings", (await page.locator(".herd-icon").count()) === 0 && (await page.locator(".leaflet-overlay-pane path[stroke-dasharray='6 5']").count()) === 0);
     await page.reload();
     await loaded(page);
     check("The Cow herds choice is remembered", !(await page.isChecked("#show-herds")) && (await page.locator(".herd-icon").count()) === 0);
     await page.click(".filter-fold summary"); // folded again after the reload
+    await unfold(page, "#show-herds");
     await page.check("#show-herds");
 
     // Remove a herd from its popup.
@@ -88,14 +95,14 @@ const loaded = (page) => page.waitForFunction(() => document.getElementById("sta
     await visitor.addInitScript(() => { if (!localStorage.getItem("phragHerds")) localStorage.setItem("phragHerds", JSON.stringify([{ id: "v", name: "Visible herd", lat: 40.2, lng: -111.7, head_count: 12, activity: "grazing", seen_on: "2026-01-01", note: null }])); });
     await visitor.goto(URL + "/map.html");
     await loaded(visitor);
-    await visitor.waitForSelector(".herd-item");
+    await visitor.waitForSelector(".herd-item", { state: "attached" }) /* the herd list sits in the folded Map layers */;
     check("Visitors see herds but not the add-a-herd form", (await visitor.locator("#herd-admin").isHidden()) && (await visitor.locator(".leaflet-popup >> text=Remove herd").count()) === 0);
     await visitor.context().close();
 
     const phone = await newPage(browser, { width: 375, height: 800 });
     await phone.goto(URL + "/map.html");
     await loaded(phone);
-    check("Legend starts collapsed on a phone", !(await phone.evaluate(() => document.querySelector(".map-legend").open)));
+    check("Phone: the kind chips are always shown over the map", await phone.locator("#kind-chips").isVisible());
     await phone.context().close();
   }
 

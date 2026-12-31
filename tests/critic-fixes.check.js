@@ -138,13 +138,12 @@ async function demoContext(browser, { member = true, width = 1280, height = 900,
     await page.keyboard.press("Escape");
 
     // Untick every kind of record, then reload.
-    await page.click(".filter-fold summary");
-    for (const k of ["invasive", "native", "unspecified", "unsure"]) await page.uncheck(`[data-layer=${k}]`);
+    await page.evaluate(() => document.getElementById("map-help").hidden = true);
+    for (const k of ["invasive", "native", "unspecified"]) await page.uncheck(`[data-layer=${k}]`);
     ok("Filters: unticking every kind says nothing is shown", await page.locator("#filters-empty").isVisible());
     await page.reload({ waitUntil: "load" });
     await page.waitForTimeout(2000);
-    ok("Filters: after a reload the filters open with the same message", await page.locator("#filters-empty").isVisible()
-      && await page.evaluate(() => document.querySelector(".filter-fold").open));
+    ok("Filters: after a reload the same message shows under the kind chips", await page.locator("#filters-empty").isVisible());
     await page.check("[data-layer=invasive]");
     ok("Filters: ticking one hides the message", await page.locator("#filters-empty").isHidden());
     await ctx.close();

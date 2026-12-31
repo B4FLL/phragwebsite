@@ -4,6 +4,8 @@
 // installed (pip install pyshp); without it, the zip and file headers are checked here.
 // Run as in docs/testing.md.
 const { chromium } = require("playwright");
+// The map panel folds most of its sections (simpler map, Dec 2026): open the one holding a control first.
+const unfold = (pg, sel) => pg.evaluate((s) => { const d = document.querySelector(s); const f = d && d.closest("details"); if (f) f.open = true; }, sel);
 const fs = require("fs");
 const path = require("path");
 const { execFileSync } = require("child_process");
@@ -53,6 +55,7 @@ const grab = async (page, click) => {
     await page.evaluate(() => { document.querySelector(".panel-fold").open = true; });
     const shown = await page.evaluate(() => visibleMarkers().length);
 
+    await unfold(page, "#dl-kml");
     const kmlFile = await grab(page, () => page.click("#dl-kml"));
     const kml = fs.readFileSync(kmlFile, "utf8");
     const placemarks = (kml.match(/<Placemark>/g) || []).length;
@@ -63,6 +66,7 @@ const grab = async (page, click) => {
       && rep.includes("Herbicide by Weed crew &amp; Sons &lt;Utah&gt; (it worked)") && !rep.includes("Sons <Utah>"), rep.slice(0, 160));
     ok("KML is colored by kind", /<Style id="invasive"><IconStyle><color>ff2b39c0<\/color>/.test(kml));
 
+    await unfold(page, "#dl-shp");
     const zipFile = await grab(page, () => page.click("#dl-shp"));
     const zip = fs.readFileSync(zipFile);
     const names = [];

@@ -72,7 +72,7 @@ const pick = (scope, question, answer) => scope.locator("fieldset.idh-q").filter
     const now = await page.evaluate(() => { const n = document.querySelector("#seasons .season-now"); return n && n.dataset.season; });
     const hidden = await page.evaluate(() => [...document.querySelectorAll("#seasons .season-more .season")].map((s) => s.dataset.season));
     ok(`${date.slice(0, 10)}: shows ${name}, other three folded`, now === season && hidden.length === 3 && !hidden.includes(season), `${now} / ${hidden}`);
-    if (season === "winter") await page.locator("#seasons").screenshot({ path: `${OUT}/seasons.png` });
+    if (season === "winter") { await page.evaluate(() => (document.getElementById("seasons-fold").open = true)); await page.locator("#seasons").screenshot({ path: `${OUT}/seasons.png` }); }
     await page.context().close();
   }
 

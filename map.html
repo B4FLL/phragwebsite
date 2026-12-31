@@ -56,49 +56,13 @@
         </p>
       </section>
 
-      <!-- nearby.js: follows your location while this page is open and alerts you near invasive Phragmites. -->
-      <section id="nearby-panel" class="nearby">
-        <h2 class="sub">Phragmites near me</h2>
-        <p class="small">Follow your location on the map and get an alert when you come near invasive Phragmites. Your location stays on this device: it is never sent or saved.</p>
-        <div class="nearby-row">
-          <button id="nearby-btn" class="button small-btn" type="button" aria-pressed="false">Start following me</button>
-          <label class="nearby-range">Alert me within
-            <select id="nearby-range">
-              <option value="100">100 m</option>
-              <option value="250" selected>250 m</option>
-              <option value="500">500 m</option>
-              <option value="1000">1 km</option>
-              <option value="5000">5 km</option>
-            </select>
-          </label>
-        </div>
-        <p id="nearby-status" class="small" role="status"></p>
-        <div id="nearby-more" hidden>
-          <button id="nearby-recenter" class="link-btn" type="button" hidden>Back to me</button>
-          <ol id="nearby-list" class="nearby-list" aria-label="Closest invasive Phragmites records"></ol>
-          <label class="nearby-check"><input type="checkbox" id="nearby-sound" checked> <span>Vibrate and beep for alerts</span></label>
-          <label class="nearby-check"><input type="checkbox" id="nearby-notify"> <span>Also notify me when this page is in the background</span></label>
-          <p id="nearby-notify-note" class="small"></p>
-          <p class="small">Works only while this page is open. The screen stays on while following, where your browser allows it. Don't walk onto private land, and don't use your phone while driving.</p>
-        </div>
-      </section>
-
-      <!-- Reports sent from this browser (or opened from a private link), with what experts decided. map.js -->
-      <section id="my-reports" class="my-reports" hidden>
-        <h2 class="sub">Your reports</h2>
-        <p id="my-reports-news" class="my-reports-news" role="status" hidden></p>
-        <ul id="my-reports-list" class="my-reports-list"></ul>
-        <p class="small">Kept in this browser only. <button id="my-reports-forget" class="link-btn" type="button">Forget these</button></p>
-      </section>
-
-      <section>
-        <h2 class="sub">Report a sighting</h2>
-        <p class="small">Not sure it's invasive? Check the <a href="identify.html">identification guide</a> first. Mark "not sure" if in doubt — experts will review. Report plants from public land or your own property only, and don't cut, pull or spray Phragmites yourself. <a href="privacy.html">Full rules</a>.</p>
+      <section id="report-section">
+        <h2 class="sub">Seen Phragmites?</h2>
         <div id="report-done" class="report-done" role="status" tabindex="-1" hidden>
           <p><strong>Thank you, your report is saved.</strong></p>
           <ul>
-            <li>It shows on the map now as a large dot with a dashed ring, at a spot rounded to about 1 km.</li>
-            <li>One of our volunteer experts will check it. When they do, the ring turns solid (verified) or the report is removed.</li>
+            <li>It shows on the map now as a pin, at a spot rounded to about 1 km.</li>
+            <li>One of our volunteer experts will check it. When they do, the pin gets a ✓ (verified) or the report is removed.</li>
             <li>Wondering what to do next? See <a href="identify.html#first-steps">what to do first</a>: staying safe, who to tell, and what not to do.</li>
             <li>You don't need to do anything else. If the patch is on public land, you can also tell the land manager or your county's weed control office.</li>
           </ul>
@@ -112,7 +76,8 @@
           </div>
           <p id="report-extra-note" class="small" hidden></p>
         </div>
-        <button id="pick-btn" class="button small-btn" type="button">Place a pin on the map</button>
+        <button id="pick-btn" class="button big-btn" type="button">📍 Report Phragmites</button>
+        <p class="small">Only from public land or your own property, and please don't cut, pull or spray it yourself. Not sure which kind it is? Pick "Not sure": our experts check every report. <a href="identify.html">How to tell</a> · <a href="privacy.html">Full rules</a></p>
         <form id="report-form" hidden>
           <p id="pick-info" class="small"></p>
           <p id="pin-nearby" class="pin-nearby small" hidden></p>
@@ -181,27 +146,39 @@
         </form>
       </section>
 
-      <!-- What land managers do this time of year. map.js shows the current season and folds the rest
-           under "Other seasons". Only facts cited on the home page ("Does grazing work?" sources). -->
-      <section id="seasons" class="seasons">
-        <h2 class="sub">This time of year</h2>
-        <div class="season" data-season="winter" data-months="12,1,2">
-          <h3>Winter (December–February)</h3>
-          <p>Phragmites is dormant. Last year's stems and seed heads still stand, and on the invasive kind the old leaf sheaths stay stuck to the stems even in winter, so it's a good time to spot stands and report them. Where herbicide was sprayed in the fall, the dead stems are usually mowed or trampled afterwards. [1]</p>
+      <!-- nearby.js: follows your location while this page is open and alerts you near invasive Phragmites. -->
+      <section id="nearby-panel" class="nearby">
+        <h2 class="sub">Phragmites near me</h2>
+        <p class="small">The map follows you and alerts you when you come near invasive Phragmites. Your location stays on this device: it is never sent or saved.</p>
+        <div class="nearby-row">
+          <button id="nearby-btn" class="button big-btn alt-btn" type="button" aria-pressed="false">🧭 Find Phragmites near me</button>
+          <label class="nearby-range">Alert me within
+            <select id="nearby-range">
+              <option value="100">100 m</option>
+              <option value="250" selected>250 m</option>
+              <option value="500">500 m</option>
+              <option value="1000">1 km</option>
+              <option value="5000">5 km</option>
+            </select>
+          </label>
         </div>
-        <div class="season" data-season="spring" data-months="3,4,5">
-          <h3>Spring (March–May)</h3>
-          <p>New shoots come up. Young spring Phragmites has about as much protein as alfalfa hay, so cows eat it best now. [2] Where grazing is planned, the water is lowered by about May 1 and cows go on in May, once the reed is 2–3 feet tall. [1]</p>
+        <p id="nearby-status" class="small" role="status"></p>
+        <div id="nearby-more" hidden>
+          <button id="nearby-recenter" class="link-btn" type="button" hidden>Back to me</button>
+          <ol id="nearby-list" class="nearby-list" aria-label="Closest invasive Phragmites records"></ol>
+          <label class="nearby-check"><input type="checkbox" id="nearby-sound" checked> <span>Vibrate and beep for alerts</span></label>
+          <label class="nearby-check"><input type="checkbox" id="nearby-notify"> <span>Also notify me when this page is in the background</span></label>
+          <p id="nearby-notify-note" class="small"></p>
+          <p class="small">Works only while this page is open. The screen stays on while following, where your browser allows it. Don't walk onto private land, and don't use your phone while driving.</p>
         </div>
-        <div class="season" data-season="summer" data-months="6,7,8">
-          <h3>Summer (June–August)</h3>
-          <p>Grazing season. Later in the season Phragmites is poorer feed. [2] If herbicide comes next, the cows come off by mid-July to early August so the reed regrows before spraying. [1]</p>
-        </div>
-        <div class="season" data-season="fall" data-months="9,10,11">
-          <h3>Fall (September–November)</h3>
-          <p>Herbicide sprayed in the fall works best, on the regrowth after grazing. It is the most effective single method for killing it. [1]</p>
-        </div>
-        <p class="small">Treatment is for land managers and licensed crews. Please don't cut, pull or spray Phragmites yourself; report it instead. Sources [1] and [2]: see <a href="index.html#grazing-sources">“Does grazing work?” sources</a>.</p>
+      </section>
+
+      <!-- Reports sent from this browser (or opened from a private link), with what experts decided. map.js -->
+      <section id="my-reports" class="my-reports" hidden>
+        <h2 class="sub">Your reports</h2>
+        <p id="my-reports-news" class="my-reports-news" role="status" hidden></p>
+        <ul id="my-reports-list" class="my-reports-list"></ul>
+        <p class="small">Kept in this browser only. <button id="my-reports-forget" class="link-btn" type="button">Forget these</button></p>
       </section>
 
       <!-- Opened from a dot's "Add a check" or "Log a treatment" (map.js). Needs supabase/site-history.sql. -->
@@ -282,19 +259,13 @@
         <p id="remind-msg" class="small" role="status"></p>
       </section>
 
-      <section>
-        <details class="filter-fold">
-        <summary>Filter what's on the map</summary>
+      <!-- Folded sections: everything past reporting and "near me", so the panel starts short. -->
+      <details class="panel-fold filter-fold">
+        <summary>Filters</summary>
+        <p class="small">Pick which kinds to show with the buttons at the top of the map.</p>
         <!-- Each label's words sit in one <span>, so the row's spacing doesn't split up the sentence. -->
-        <label class="filter"><input type="checkbox" data-layer="invasive" checked> <span class="dot invasive"></span> <span>Invasive (subsp. <em translate="no">australis</em>)</span></label>
-        <label class="filter"><input type="checkbox" data-layer="native" checked> <span class="dot native"></span> <span>Native (subsp. <em translate="no">americanus</em>)</span></label>
-        <label class="filter"><input type="checkbox" data-layer="unspecified" checked> <span class="dot unspecified"></span> <span>Type unknown (not identified to subspecies)</span></label>
-        <label class="filter"><input type="checkbox" data-layer="unsure" checked> <span class="dot unsure"></span> <span>Community report, unsure</span></label>
-        <label class="filter"><input type="checkbox" id="show-photos" checked> <span class="dot photo"></span> <span>Neighbor photos (<a href="community.html">see all</a>)</span></label>
-        <label class="filter"><input type="checkbox" id="show-herds" checked> <span class="dot herd"></span> <span>Cow herds</span></label>
-        <label class="filter"><input type="checkbox" id="show-range" checked> <span class="ring"></span> <span>Grazing range (2 km around each herd)</span></label>
-        <label class="filter"><input type="checkbox" id="show-old" checked> <span>Include records older than 5 years (shown faded)</span></label>
-        <label class="filter"><input type="checkbox" id="show-gone" checked> <span>Include sites whose last check found none (shown hollow)</span></label>
+        <label class="filter"><input type="checkbox" id="show-old"> <span>Show older records (more than 5 years old, drawn faded)</span></label>
+        <label class="filter"><input type="checkbox" id="show-gone"> <span>Show places where it's gone (last check found none, drawn hollow)</span></label>
         <!-- County, year and status (map.js). County outlines: data/utah-counties.json. -->
         <div class="filter-more">
           <label>County
@@ -321,16 +292,16 @@
           <p id="filter-count" class="filter-count small" role="status"></p>
           <button id="filter-clear" class="link-btn" type="button" hidden>Clear county, year and status</button>
         </div>
-        <p id="filters-empty" class="filters-empty" role="status" hidden>All four kinds of record are unticked, so no Phragmites records are shown. Tick one above.</p>
-        </details>
-        <p class="small">Small dots are public records from <a href="https://www.inaturalist.org" target="_blank" rel="noopener">iNaturalist</a> and <a href="https://www.gbif.org" target="_blank" rel="noopener">GBIF</a> (museums, herbaria). Large dots are reports from this site; a solid outline means an expert verified it. Click any dot to see its history, add a check ("still there", "gone"), or log a treatment.</p>
-        <p class="small"><a href="privacy.html">Privacy &amp; community rules</a></p>
-        <details class="disclaimer"><summary><strong>How old is this data?</strong></summary> Sightings can be years old. Phragmites may have spread, died back, or been treated since, and some sites were surveyed only once (for example a batch of records from 2009). Treat faded dots as leads to re-check, not current conditions. Not every patch is recorded, and no dot here is a confirmed location of invasive Phragmites unless an expert verified it.</details>
-      </section>
+      </details>
 
-      <!-- Where cows could graze: the "Suitable for cows?" card on each dot and these two layers (grazing.js). -->
-      <section id="grazing-land">
-        <h2 class="sub">Where cows could graze</h2>
+      <details class="panel-fold" id="layers-fold">
+        <summary>Map layers</summary>
+        <label class="filter"><input type="checkbox" id="show-photos" checked> <span class="dot photo"></span> <span>Neighbor photos (<a href="community.html">see all</a>)</span></label>
+        <label class="filter"><input type="checkbox" id="show-herds" checked> <span class="dot herd"></span> <span>Cow herds</span></label>
+        <label class="filter"><input type="checkbox" id="show-range" checked> <span class="ring"></span> <span>Grazing range (2 km around each herd)</span></label>
+        <!-- Where cows could graze: the "Suitable for cows?" card on each dot and these two layers (grazing.js). -->
+        <div id="grazing-land">
+        <h3>Where cows could graze</h3>
         <p class="small">Click any Phragmites dot and open <strong>Suitable for cows?</strong> for our estimate of whether cows could graze it, and who to ask. These layers help find more places.</p>
         <label class="filter"><input type="checkbox" id="show-owners"> <span>Who manages the land</span></label>
         <ul id="owner-legend" class="owner-legend small" hidden>
@@ -346,10 +317,10 @@
         </ul>
         <label class="filter"><input type="checkbox" id="show-allotments"> <span>BLM grazing allotments (where cattle graze under permit)</span></label>
         <p class="small">Layers from the Utah Trust Lands Administration (via UGRC) and the Bureau of Land Management. They show from about county zoom.</p>
-      </section>
+        </div>
 
-      <section id="herd-panel">
-        <h2 class="sub">Cow herds</h2>
+        <div id="herd-panel">
+        <h3>Cow herds</h3>
         <p class="small">Herds added to this map for our digital herding idea. The number is how many invasive Phragmites records lie within 2 km of the herd. It counts sightings, not how much reed the herd could graze.</p>
         <div id="herd-list" class="herd-list">Loading…</div>
         <!-- Only shown to signed-in editors and experts. -->
@@ -382,12 +353,38 @@
             <p id="herd-msg" class="small" role="status"></p>
           </form>
         </div>
-      </section>
+        </div>
+      </details>
 
+      <!-- What land managers do this time of year. map.js shows the current season and folds the rest
+           under "Other seasons". Only facts cited on the home page ("Does grazing work?" sources). -->
+      <details class="panel-fold" id="seasons-fold">
+        <summary>This time of year</summary>
+        <div id="seasons" class="seasons">
+        <div class="season" data-season="winter" data-months="12,1,2">
+          <h3>Winter (December–February)</h3>
+          <p>Phragmites is dormant. Last year's stems and seed heads still stand, and on the invasive kind the old leaf sheaths stay stuck to the stems even in winter, so it's a good time to spot stands and report them. Where herbicide was sprayed in the fall, the dead stems are usually mowed or trampled afterwards. [1]</p>
+        </div>
+        <div class="season" data-season="spring" data-months="3,4,5">
+          <h3>Spring (March–May)</h3>
+          <p>New shoots come up. Young spring Phragmites has about as much protein as alfalfa hay, so cows eat it best now. [2] Where grazing is planned, the water is lowered by about May 1 and cows go on in May, once the reed is 2–3 feet tall. [1]</p>
+        </div>
+        <div class="season" data-season="summer" data-months="6,7,8">
+          <h3>Summer (June–August)</h3>
+          <p>Grazing season. Later in the season Phragmites is poorer feed. [2] If herbicide comes next, the cows come off by mid-July to early August so the reed regrows before spraying. [1]</p>
+        </div>
+        <div class="season" data-season="fall" data-months="9,10,11">
+          <h3>Fall (September–November)</h3>
+          <p>Herbicide sprayed in the fall works best, on the regrowth after grazing. It is the most effective single method for killing it. [1]</p>
+        </div>
+        <p class="small">Treatment is for land managers and licensed crews. Please don't cut, pull or spray Phragmites yourself; report it instead. Sources [1] and [2]: see <a href="index.html#grazing-sources">“Does grazing work?” sources</a>.</p>
+        </div>
+      </details>
 
-
-      <section id="area-panel">
-        <h2 class="sub">Measure an area</h2>
+      <details class="panel-fold" id="tools-fold">
+        <summary>Tools: measure, share, download</summary>
+        <div id="area-panel">
+        <h3>Measure an area</h3>
         <p class="small">Outline a patch or a whole wetland to see its size, the records inside it, and rough treatment costs from our sources.</p>
         <button id="area-btn" class="button small-btn" type="button">Outline an area</button>
         <div id="area-tools" hidden>
@@ -400,16 +397,23 @@
           </p>
           <div id="area-result" class="area-result"></div>
         </div>
-      </section>
-
-      <details class="panel-fold">
-        <summary>Share and download</summary>
+        </div>
+        <div id="share-panel">
+        <h3>Share and download</h3>
         <button id="copy-link" class="link-btn" type="button">Copy link to this view</button><br>
         <button id="dl-csv" class="link-btn" type="button">Download shown records (CSV)</button><br>
         <button id="dl-geojson" class="link-btn" type="button">Download shown records (GeoJSON)</button><br>
         <button id="dl-kml" class="link-btn" type="button">Download shown records (KML, for Google Earth)</button><br>
         <button id="dl-shp" class="link-btn" type="button">Download shown records (Shapefile, for ArcGIS or QGIS)</button>
-        <p class="small">Downloads follow the filters above (checkboxes, county, years and status). Each includes acres, the last check, any treatments and the county. Records come from iNaturalist and GBIF (licensed per record; credit them if you reuse the data). Community report locations are rounded to about 1 km.</p>
+        <p class="small">Downloads follow the filters (the kinds shown on the map, county, years and status). Each includes acres, the last check, any treatments and the county. Records come from iNaturalist and GBIF (licensed per record; credit them if you reuse the data). Community report locations are rounded to about 1 km.</p>
+        </div>
+      </details>
+
+      <details class="panel-fold" id="about-fold">
+        <summary>About this data</summary>
+        <p class="small">Dots are public records from <a href="https://www.inaturalist.org" target="_blank" rel="noopener">iNaturalist</a> and <a href="https://www.gbif.org" target="_blank" rel="noopener">GBIF</a> (museums, herbaria). Pins are reports sent through this site; a ✓ means an expert verified it. Tap any dot or pin to see its history, add a check ("still there", "gone"), or log a treatment. Older records (drawn faded) and places where it's gone (hollow) stay hidden until you turn them on under Filters.</p>
+        <p class="small"><a href="privacy.html">Privacy &amp; community rules</a></p>
+        <details class="disclaimer"><summary><strong>How old is this data?</strong></summary> Sightings can be years old. Phragmites may have spread, died back, or been treated since, and some sites were surveyed only once (for example a batch of records from 2009). Treat older records as leads to re-check, not current conditions. Not every patch is recorded, and no dot here is a confirmed location of invasive Phragmites unless an expert verified it.</details>
       </details>
 
       <!-- Only shown to signed-in experts (sign in on the Members page). -->
@@ -443,6 +447,31 @@
         </div>
         <ul id="search-results" class="search-results" hidden></ul>
       </form>
+
+      <!-- Which kinds of Phragmites are shown, always visible over the map. Each chip is a checkbox
+           (map.js applyFilters); "Not sure which kind" covers both unidentified records and
+           community reports marked "not sure". -->
+      <div id="kind-chips" class="kind-chips" role="group" aria-label="Show these kinds of Phragmites">
+        <label class="kind-chip"><input type="checkbox" data-layer="invasive" checked><span class="dot invasive"></span><span>Invasive</span> <span class="chip-count" data-count="invasive"></span></label>
+        <label class="kind-chip"><input type="checkbox" data-layer="native" checked><span class="dot native"></span><span>Native</span> <span class="chip-count" data-count="native"></span></label>
+        <label class="kind-chip"><input type="checkbox" data-layer="unspecified" data-also="unsure" checked><span class="dot unspecified"></span><span>Not sure<span class="chip-long"> which kind</span></span> <span class="chip-count" data-count="unspecified"></span></label>
+        <p id="filters-empty" class="filters-empty" role="status" hidden>Nothing is shown. Tap a kind to show it.</p>
+      </div>
+
+      <!-- "How to read this map": opens by itself on the first visit, then from the ? button (map.js). -->
+      <div id="map-help" class="map-help" role="dialog" aria-labelledby="map-help-title" hidden>
+        <h2 id="map-help-title">How to read this map</h2>
+        <ol>
+          <li>Each dot is a place where someone found Phragmites.
+            <span class="key"><span class="dot invasive"></span> <strong>Red: invasive</strong>, the kind we're fighting.</span>
+            <span class="key"><span class="dot native"></span> <strong>Blue: native</strong>. Leave it alone.</span>
+            <span class="key"><span class="dot unspecified"></span> <strong>Grey: not sure</strong> which kind yet.</span></li>
+          <li><span class="key-pin"></span> <strong>Pins</strong> are reports sent through this site. A ✓ means one of our experts checked it.</li>
+          <li>Tap a dot or pin for details, whether cows could graze there, and to add a check.</li>
+        </ol>
+        <p class="small help-extra">Also on the map: <span class="dot photo"></span> neighbor photos and 🐄 cow herds. Older records (drawn faded) and places where it's gone (hollow) are hidden; turn them on under <strong>Filters</strong>.</p>
+        <button type="button" id="map-help-ok" class="button small-btn">Got it</button>
+      </div>
 
       <p id="map-hint" class="map-hint" hidden>Drag to move · two fingers to zoom and twist to rotate</p>
     </div>

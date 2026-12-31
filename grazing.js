@@ -238,7 +238,7 @@
     const sum = mk("summary");
     sum.append(mk("span", "cow-q", "🐄 Suitable for cows?"), " ", mk("span", "cow-verdict cow-wait", "Open to check"));
     card.append(sum, mk("div", "cow-body"));
-    const head = el.querySelector(".old-warning") || el.querySelector("h4");
+    const head = el.querySelector(".old-warning") || el.querySelector(".popup-sub") || el.querySelector("h4");
     head.after(card);
     // Ask the map services only when someone opens the card, not every time a popup opens.
     card.addEventListener("toggle", () => { if (card.open) render(card, info); });

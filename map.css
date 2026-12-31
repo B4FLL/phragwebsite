@@ -67,7 +67,7 @@
 .search-results button:hover, .search-results button:focus { background: var(--bg-alt); }
 
 .map-hint { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 1100; margin: 0; padding: 8px 14px; border-radius: 999px; background: rgba(31, 61, 43, 0.92); color: #fff; font-size: 0.85rem; white-space: nowrap; pointer-events: none; }
-@media (max-width: 760px) { .map-hint { white-space: normal; text-align: center; width: max-content; max-width: calc(100% - 200px); } } /* stays clear of the Legend button */
+@media (max-width: 760px) { .map-hint { white-space: normal; text-align: center; width: max-content; max-width: calc(100% - 200px); } } /* stays clear of the ? button */
 
 /* Map buttons: compass needle, my-location, full screen */
 .map-btn a { font-size: 18px; font-weight: 700; text-decoration: none; display: flex; align-items: center; justify-content: center; cursor: pointer; }
@@ -128,24 +128,6 @@
 #herd-form label { display: block; margin: 8px 0; font-size: 0.9rem; font-weight: 600; }
 #herd-form input, #herd-form select, #herd-form textarea { display: block; width: 100%; margin-top: 3px; padding: 7px; font: inherit; font-weight: 400; border: 1px solid #bdb8a5; border-radius: 6px; }
 
-/* Legend over the map */
-.map-legend { background: #fff; border-radius: 8px; box-shadow: 0 1px 6px rgba(0,0,0,.35); font-size: 0.82rem; line-height: 1.3; max-width: 250px; }
-.map-legend summary { cursor: pointer; font-weight: 700; padding: 7px 10px; }
-/* Scrolls inside itself if the map is short, so it never runs over the buttons or search box */
-.map-legend .legend-body { padding: 0 10px 8px; max-height: 36vh; overflow-y: auto; }
-/* Three small groups (kind, where it came from, other layers) instead of one long list */
-.map-legend .legend-group { margin: 6px 0 2px; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
-.map-legend .legend-group:first-child { margin-top: 0; }
-.map-legend ul { list-style: none; margin: 0; padding: 0; }
-.map-legend li { display: flex; align-items: center; gap: 8px; margin: 3px 0; }
-.map-legend ul.legend-row { display: flex; flex-wrap: wrap; gap: 0 12px; }
-.map-legend .sw { width: 14px; height: 14px; border-radius: 50%; flex: none; box-sizing: border-box; }
-.map-legend .sw.small { width: 8px; height: 8px; margin: 3px; }
-.map-legend .sw.verified { border: 3px solid #1f3d2b; background: #c0392b; }
-.map-legend .sw.unverified { border: 3px dashed #999; background: #c0392b; }
-.map-legend .sw.faded { background: #8a8a80; opacity: 0.35; }
-.map-legend .sw.herd { background: #fff; border: 2px solid #7a4a21; font-size: 11px; line-height: 14px; text-align: center; width: 18px; height: 18px; }
-.map-legend .sw.range { border: 2px dashed #7a4a21; background: rgba(122,74,33,.12); }
 .verified-panel, .rejected-panel { margin-top: 10px; font-size: 0.9rem; }
 .verified-panel summary, .rejected-panel summary { cursor: pointer; font-weight: 600; }
 
@@ -208,10 +190,6 @@
 .kind-choice input { margin-top: 4px; flex: none; }
 #site-update .notice { font-size: 0.88rem; }
 
-/* Legend swatches for the history looks */
-.map-legend .sw.gone { border: 2.5px solid #c0392b; background: transparent; }
-.map-legend .sw.treated { background: #c0392b; border: 2px solid #fff; box-shadow: 0 0 0 2px #111; width: 12px; height: 12px; margin: 1px; }
-
 /* "This time of year" (map.js showSeason) */
 .seasons h3 { font-size: 0.95rem; margin: 10px 0 4px; color: var(--green-dark); }
 .seasons .season p { margin: 0 0 8px; }
@@ -243,10 +221,10 @@
 .nearby-check input { margin-top: 3px; }
 #nearby-status:empty, #nearby-notify-note:empty { display: none; }
 .nearby-problem { background: #fdf0e6; border: 1px solid #e3b48f; border-radius: 6px; padding: 8px 10px; color: #6b2f0f; scroll-margin-top: 80px; }
-.nearby-alert { position: absolute; top: 68px; /* below the search box */ left: 50%; transform: translateX(-50%); z-index: 1100; margin: 0; width: max-content; max-width: calc(100% - 120px);
+.nearby-alert { position: absolute; top: 112px; /* below the search box and the kind chips */ left: 50%; transform: translateX(-50%); z-index: 1100; margin: 0; width: max-content; max-width: calc(100% - 120px);
   padding: 10px 14px; border-radius: 10px; background: #fff; border: 2px solid #c0392b; box-shadow: 0 4px 14px rgba(0,0,0,.25); font-size: 0.9rem; font-weight: 600; color: #7a1d12; }
 .nearby-alert .link-btn { font-weight: 600; }
-.map-wrap.full .nearby-alert { top: 72px; }
+.map-wrap.full .nearby-alert { top: 116px; }
 
 /* Private status link, "Your reports", and the calendar reminder (map.js). */
 .report-link { margin: 8px 0 4px; padding-top: 8px; border-top: 1px solid #cfe0d4; }
@@ -297,3 +275,67 @@
 .swatch { flex: none; width: 14px; height: 14px; border: 1px solid rgba(0, 0, 0, 0.25); border-radius: 3px; }
 .swatch-clear { background: #fff; border-style: dashed; }
 @media (max-width: 380px) { .owner-legend { columns: 1; } }
+
+/* ---------- Simpler map (December 2026) ---------- */
+/* Kind chips over the map, under the search box: the always-visible key, and the kind filter. */
+.kind-chips { position: absolute; top: 60px; left: 56px; right: 56px; z-index: 1050; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; pointer-events: none; }
+.kind-chip { pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; min-height: 36px; box-sizing: border-box;
+  background: #fff; border: 2px solid #1f3d2b; border-radius: 999px; box-shadow: 0 1px 5px rgba(0, 0, 0, 0.3);
+  font-size: 0.88rem; font-weight: 700; color: #1d1d1b; cursor: pointer; user-select: none; white-space: nowrap; }
+.kind-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.kind-chip:focus-within { outline: 3px solid #c9a66b; outline-offset: 1px; }
+.kind-chip .chip-count { font-weight: 600; color: #555; font-variant-numeric: tabular-nums; }
+.kind-chip.off { background: #f1eee6; border-color: #bdb8a5; color: #77746a; box-shadow: none; }
+.kind-chip.off .dot { background: transparent !important; box-shadow: inset 0 0 0 2px #9a978c; }
+.kind-chips .filters-empty { pointer-events: auto; flex-basis: 100%; text-align: center; margin: 0 auto; max-width: max-content; }
+@media (max-width: 520px) {
+  .kind-chips { left: 54px; right: 8px; justify-content: flex-start; flex-wrap: nowrap; overflow-x: auto; pointer-events: auto; padding-bottom: 4px; scrollbar-width: none; }
+  .kind-chip { padding: 5px 10px; font-size: 0.85rem; gap: 5px; }
+  .kind-chip .chip-long { display: none; }
+}
+@media (max-width: 430px) {
+  .kind-chip .chip-count { display: none; } /* room for all three chips on a phone */
+  .map-help { font-size: 0.88rem; padding: 12px 14px; }
+  .map-help .help-extra { display: none; } /* keeps "Got it" in view on a phone; the panel's About this data says the same */
+  .map-help li { margin-bottom: 6px; }
+}
+
+/* Community reports: pins in the kind's colour, with a ✓ when verified. */
+.rp-pin-wrap { background: none; border: 0; }
+.rp-pin { position: absolute; left: 1px; top: 0; width: 26px; height: 26px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg);
+  background: #8a8a80; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45); box-sizing: border-box; }
+.rp-pin.rp-invasive { background: #c0392b; }
+.rp-pin.rp-native { background: #2a6fb0; }
+.rp-pin.rp-gone { background: #fff; border-color: currentColor; }
+.rp-check { display: block; transform: rotate(45deg); color: #fff; font-weight: 800; font-size: 15px; line-height: 22px; text-align: center; }
+.rp-gone .rp-check { color: #555; }
+.picking .rp-pin-wrap { pointer-events: none; }
+
+/* Popups: title, one line, (cow card,) then "More details". */
+.popup h4 { font-size: 1.05rem; color: var(--green-dark); }
+.popup .popup-sub { color: #444; margin: 0 0 6px; }
+.popup-more { margin: 6px 0 2px; }
+.popup-more > summary { cursor: pointer; font-weight: 600; color: var(--green); padding: 4px 0; }
+.popup-more[open] > summary { margin-bottom: 4px; }
+
+/* "How to read this map" */
+.map-help { position: absolute; right: 10px; bottom: 30px; z-index: 1150; width: min(340px, calc(100% - 20px)); max-height: calc(100% - 150px); overflow-y: auto;
+  box-sizing: border-box; padding: 14px 16px; background: #fff; border-radius: 12px; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35); font-size: 0.92rem; line-height: 1.45; }
+.map-help h2 { margin: 0 0 8px; font-size: 1.05rem; color: var(--green-dark); }
+.map-help ol { margin: 0 0 8px; padding-left: 20px; }
+.map-help li { margin: 0 0 8px; }
+.map-help .key { display: block; margin-top: 3px; }
+.map-help .dot { vertical-align: -1px; }
+.key-pin { display: inline-block; width: 14px; height: 14px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: #c0392b; border: 2px solid #fff; box-shadow: 0 0 0 1px #999; vertical-align: -2px; margin: 0 2px; }
+.map-help .small-btn { margin-top: 2px; }
+.help-bar a { font-size: 20px; font-weight: 800; text-decoration: none; }
+
+/* The panel's two main actions */
+.big-btn { display: block; width: 100%; padding: 13px 16px; border: 0; border-radius: 10px; font: inherit; font-size: 1.05rem; font-weight: 700; cursor: pointer; text-align: center; }
+.alt-btn { background: #fff; color: var(--green-dark); border: 2px solid var(--green-dark); }
+.alt-btn[aria-pressed="true"] { background: #fdf0ee; border-color: #c0392b; color: #8a2216; }
+.panel .nearby-row { flex-direction: column; align-items: stretch; }
+.panel-fold { border-top: 1px solid #ece8da; padding-top: 14px; margin-top: 14px; }
+.panel-fold > summary { padding: 4px 0; }
+.panel-fold h3 { margin: 14px 0 6px; font-size: 0.98rem; color: var(--green-dark); }
+.panel-fold + section { margin-top: 24px; padding-top: 22px; border-top: 1px solid #ece8da; }

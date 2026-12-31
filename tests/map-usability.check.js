@@ -58,12 +58,12 @@ const check = (name, ok, detail = "") => {
     check("Duplicate search results are shown once", (await page.locator("#search-results button").count()) === 2);
     await page.click("#search-results button >> nth=0");
 
-    // Open the legend: the gesture tip must go away.
+    // Open "How to read this map" (it replaced the legend): the gesture tip must go away.
+    if (await page.isVisible("#map-help")) await page.click("#map-help-ok");
     await page.evaluate(() => { const h = document.getElementById("map-hint"); h.textContent = "tip"; h.hidden = false; });
-    await page.click(".map-legend summary");
-    await page.waitForTimeout(200); // the open event fires just after the click
-    check("Opening the legend hides the gesture tip", await page.locator("#map-hint").isHidden());
-    await page.click(".map-legend summary");
+    await page.click("#help-btn");
+    check("Opening 'How to read this map' hides the gesture tip", await page.locator("#map-hint").isHidden());
+    await page.click("#map-help-ok");
 
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     await page.click("#pick-btn");

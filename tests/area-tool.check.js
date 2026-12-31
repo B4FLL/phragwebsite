@@ -2,6 +2,8 @@
 // cost table (including saved edits), counting records inside, and the buttons
 // (see docs/evidence/quick-wins.md). Demo mode only. Run as in docs/testing.md.
 const { chromium } = require("playwright");
+// The map panel folds most of its sections (simpler map, Dec 2026): open the one holding a control first.
+const unfold = (pg, sel) => pg.evaluate((s) => { const d = document.querySelector(s); const f = d && d.closest("details"); if (f) f.open = true; }, sel);
 const URL = process.env.TARGET_URL || "http://localhost:8000";
 const OUT = process.env.OUT_DIR || "/tmp";
 let failed = 0;
@@ -44,6 +46,7 @@ const SQUARE = [[39.995, -112.005], [40.005, -112.005], [40.005, -111.995], [39.
     ok("Only per-acre costs are multiplied out", JSON.stringify(parsed) === "[[100,100],[80,120],[1200,1200],null,null,null]", JSON.stringify(parsed));
 
     await page.evaluate(() => map.setView([40.0, -112.0], 14));
+    await unfold(page, "#area-btn");
     await page.click("#area-btn");
     ok("Outlining turns on click-to-place (record dots don't steal clicks)", await page.evaluate(() => map.getContainer().classList.contains("picking")));
     await clickAt(page, SQUARE.slice(0, 2));
@@ -68,6 +71,7 @@ const SQUARE = [[39.995, -112.005], [40.005, -112.005], [40.005, -111.995], [39.
     ok("Start over clears it", (await page.evaluate(() => phragArea.points().length)) === 0 && await page.locator("#area-tools").isHidden());
 
     // Keyboard: pan the map and add its center each time.
+    await unfold(page, "#area-btn");
     await page.click("#area-btn");
     for (const d of [[0, 0], [200, 0], [0, 200]]) { await page.evaluate((d) => map.panBy(d, { animate: false }), d); await page.click("#area-center"); }
     ok("Keyboard: 'Add the center of the map' three times makes an area", (await page.evaluate(() => phragArea.points().length)) === 3 && /acres/.test(await page.textContent("#area-result")));
@@ -79,6 +83,7 @@ const SQUARE = [[39.995, -112.005], [40.005, -112.005], [40.005, -111.995], [39.
     // An editor changed the mowing cost with Edit page, and added a fifth method.
     const page = await demoPage(browser, { "compare-2-cost": "About $80–120 per acre [1]", "compare-5-method": "Burning", "compare-5-cost": "$50 per acre" });
     await page.evaluate(() => map.setView([40.0, -112.0], 14));
+    await unfold(page, "#area-btn");
     await page.click("#area-btn");
     await clickAt(page, SQUARE);
     await page.waitForTimeout(800);

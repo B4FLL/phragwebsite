@@ -63,7 +63,7 @@ const north = (p, m) => ({ latitude: p.latitude + m / 111320, longitude: p.longi
     await page.goto(URL + "/map.html");
     await page.waitForFunction(() => typeof markers !== "undefined" && markers.length > 100, null, { timeout: 30000 });
     ok("The panel is near the top of the map page", await page.locator("#nearby-panel").isVisible()
-      && (await page.textContent("#nearby-btn")) === "Start following me");
+      && (await page.textContent("#nearby-btn")) === "🧭 Find Phragmites near me");
 
     await page.click("#nearby-btn");
     await page.waitForFunction(() => /Nearest invasive record/.test(document.getElementById("nearby-status").textContent));
@@ -71,7 +71,7 @@ const north = (p, m) => ({ latitude: p.latitude + m / 111320, longitude: p.longi
     ok("Following: says how far the nearest invasive record is, and which way", /Nearest invasive record: 3(\.0)? km south/.test(status), status);
     ok("Lists the 5 closest records", (await page.locator("#nearby-list li").count()) === 5);
     ok("No alert while it's 3 km away", await page.locator("#nearby-alert").isHidden());
-    ok("Button says Stop and is pressed", (await page.textContent("#nearby-btn")) === "Stop following me"
+    ok("Button says Stop and is pressed", (await page.textContent("#nearby-btn")) === "⏹ Stop following me"
       && (await page.getAttribute("#nearby-btn", "aria-pressed")) === "true");
     const center = await page.evaluate(() => map.getCenter());
     ok("The map follows you", Math.abs(center.lat - start.latitude) < 0.001 && Math.abs(center.lng - start.longitude) < 0.001);
@@ -127,7 +127,7 @@ const north = (p, m) => ({ latitude: p.latitude + m / 111320, longitude: p.longi
     ok("The location is never sent anywhere", leaked.length === 0, leaked.slice(0, 2).join(" | "));
 
     await page.click("#nearby-btn");
-    ok("Stop clears the dot, the list and the alert", (await page.textContent("#nearby-btn")) === "Start following me"
+    ok("Stop clears the dot, the list and the alert", (await page.textContent("#nearby-btn")) === "🧭 Find Phragmites near me"
       && (await page.locator("#nearby-list li").count()) === 0 && await page.locator("#nearby-alert").isHidden()
       && (await page.locator(".you-are-here").count()) === 0);
     await ctx.close();
@@ -161,7 +161,7 @@ const north = (p, m) => ({ latitude: p.latitude + m / 111320, longitude: p.longi
     await page.click("#nearby-btn");
     await page.waitForFunction(() => /blocked/.test(document.getElementById("nearby-status").textContent), null, { timeout: 15000 }).catch(() => {});
     ok("Blocked location: says how to fix it and stops", /turned off or blocked/.test(await page.textContent("#nearby-status"))
-      && (await page.textContent("#nearby-btn")) === "Start following me");
+      && (await page.textContent("#nearby-btn")) === "🧭 Find Phragmites near me");
     await ctx.close();
   }
 

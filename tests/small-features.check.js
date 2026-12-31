@@ -8,6 +8,8 @@
 //   python3 tests/serve.py                           # in the project root
 //   NODE_PATH=~/playwright-tools/node_modules TARGET_URL=http://localhost:8000 OUT_DIR=/tmp node tests/small-features.check.js
 const { chromium } = require("playwright");
+// The map panel folds most of its sections (simpler map, Dec 2026): open the one holding a control first.
+const unfold = (pg, sel) => pg.evaluate((s) => { const d = document.querySelector(s); const f = d && d.closest("details"); if (f) f.open = true; }, sel);
 const URL = process.env.TARGET_URL || "http://localhost:8000";
 const OUT = process.env.OUT_DIR || "/tmp";
 
@@ -76,6 +78,7 @@ async function makeJpeg(page) {
     // Copy link reopens the same view.
     await page.evaluate(() => map.setView([39.1234, -111.5678], 10));
     await page.click(".panel-fold summary"); // "Share and download" starts folded
+    await unfold(page, "#copy-link");
     await page.click("#copy-link");
     const link = await page.evaluate(() => navigator.clipboard.readText());
     const page2 = await newPage(browser);
@@ -88,11 +91,13 @@ async function makeJpeg(page) {
     // Downloads follow the filters and carry credits.
     await page.waitForFunction(() => document.getElementById("stats").textContent.includes("public records"));
     const expected = await page.evaluate(() => visibleMarkers().length);
+    await unfold(page, "#dl-csv");
     const [csvDl] = await Promise.all([page.waitForEvent("download"), page.click("#dl-csv")]);
     const csv = require("fs").readFileSync(await csvDl.path(), "utf8").trim().split("\r\n");
     check("CSV has a header and one row per shown record", csv[0].startsWith("source,category,taxon") && csv.length - 1 === expected, `${csv.length - 1} rows, expected ${expected}`);
     check("CSV leaves out the hidden category", !csv.slice(1).some((l) => l.split(",")[1] === "unspecified"));
     check("CSV rows carry a credit", csv.slice(1).every((l) => /iNaturalist|GBIF\.org|,Phragmites Project(,|$)/.test(l)));
+    await unfold(page, "#dl-geojson");
     const [geoDl] = await Promise.all([page.waitForEvent("download"), page.click("#dl-geojson")]);
     const geo = JSON.parse(require("fs").readFileSync(await geoDl.path(), "utf8"));
     const f = geo.features[0];

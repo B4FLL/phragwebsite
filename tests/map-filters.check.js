@@ -2,6 +2,8 @@
 // Identify page (see docs/evidence/map-filters.md). Runs in demo mode with a few made-up reports and
 // site events saved in this browser; *.supabase.co is blocked. Run as in docs/testing.md.
 const { chromium } = require("playwright");
+// The map panel folds most of its sections (simpler map, Dec 2026): open the one holding a control first.
+const unfold = (pg, sel) => pg.evaluate((s) => { const d = document.querySelector(s); const f = d && d.closest("details"); if (f) f.open = true; }, sel);
 const fs = require("fs");
 const URL = process.env.TARGET_URL || "http://localhost:8000";
 const OUT = process.env.OUT_DIR || "/tmp";
@@ -39,7 +41,7 @@ const EVENTS = [
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(URL + "/map.html", { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => typeof markers !== "undefined" && markers.length > 100, null, { timeout: 30000 });
-  await page.click("summary:has-text('Filter what')");
+  await page.click("summary:has-text('Filters')");
 
   // ---------- Counties ----------
   const options = await page.$$eval("#filter-county option", (o) => o.map((x) => x.textContent));
@@ -70,8 +72,8 @@ const EVENTS = [
   await page.evaluate(() => map.closePopup());
 
   // CSV follows the filters and has a county column.
-  await page.click("summary:has-text('Share and download')");
   const dl = page.waitForEvent("download");
+  await unfold(page, "#dl-csv");
   await page.click("#dl-csv");
   const csv = fs.readFileSync(await (await dl).path(), "utf8").trim().split("\r\n");
   ok("CSV download: only the filtered records, with a county column", csv[0].split(",").pop() === "county" && csv.length - 1 === be.n && csv.slice(1).every((l) => l.endsWith(",Box Elder")), `${csv.length - 1} rows`);
@@ -82,6 +84,7 @@ const EVENTS = [
     && !(await page.textContent("#filter-count")) && await page.isHidden("#filter-clear"));
   const years = await page.$$eval("#filter-from option", (o) => o.map((x) => x.value).filter(Boolean).map(Number));
   ok("Year lists run from the newest year to the oldest record", years[0] >= new Date().getFullYear() && years[years.length - 1] < 2000, `${years[0]}…${years[years.length - 1]}`);
+  await unfold(page, "#show-old");
   await page.uncheck("#show-old");
   await page.selectOption("#filter-from", "2010");
   await page.selectOption("#filter-to", "2012");
@@ -90,15 +93,19 @@ const EVENTS = [
   await page.selectOption("#filter-from", "2015"); // "to" is still 2012
   ok("A backwards range is swapped", (await page.inputValue("#filter-from")) === "2012" && (await page.inputValue("#filter-to")) === "2015");
   await page.click("#filter-clear");
+  await unfold(page, "#show-old");
   await page.check("#show-old");
+  await page.check("#show-gone"); // gone sites start hidden since the simpler map; demo-c's last check found none
 
   // ---------- Status ----------
   const status = async (v) => { await page.selectOption("#filter-status", v); return page.evaluate(() => visibleMarkers().map((x) => x.site).sort().join(",")); };
   ok("Status 'verified': the verified report only", (await status("verified")) === "report-demo-a");
   ok("Status 'waiting': the two unverified reports", (await status("waiting")) === "report-demo-b,report-demo-c");
   ok("Status 'treated': the treated site", (await status("treated")).split(",").includes("report-demo-a"));
+  await unfold(page, "#show-gone");
   await page.uncheck("#show-gone");
   ok("Status 'last check found none': shows it even with that box unticked", (await status("gone")).split(",").includes("report-demo-c"));
+  await unfold(page, "#show-gone");
   await page.check("#show-gone");
   await page.selectOption("#filter-status", "verified");
   await page.selectOption("#filter-county", "Cache");

@@ -18,9 +18,11 @@ if (typeof L === "undefined") {
   throw new Error("Leaflet didn't load");
 }
 
-const COLORS = { invasive: "#c0392b", native: "#2a6fb0", unspecified: "#8a8a80", unsure: "#d89a1b" };
+// Colour = kind, and only three of them: "not sure" community reports share the grey of records
+// nobody identified to subspecies, so the map reads red / blue / grey.
+const COLORS = { invasive: "#c0392b", native: "#2a6fb0", unspecified: "#8a8a80", unsure: "#8a8a80" };
 const STAGES = { green: "Green, no plumes yet", flowering: "Flowering (purple or tan plumes)", seeds: "Fluffy seed heads", dead: "Dry brown stalks" };
-const LABELS = { invasive: "Invasive Phragmites", native: "Native Phragmites", unsure: "Not sure", unspecified: "Not identified to subspecies" };
+const LABELS = { invasive: "Invasive Phragmites", native: "Native Phragmites", unsure: "Not sure which kind", unspecified: "Phragmites, kind not known" };
 const SIZES = { single: "A few stems", small: "Under 10 m²", medium: "10–100 m²", large: "Over 100 m²" };
 const $ = (id) => document.getElementById(id);
 let me = null; // the signed-in member (from getMember), once known; null for visitors
@@ -240,10 +242,26 @@ const eventStore = {
 // ---------- Map ----------
 // Popups move the map so they open below the search bar (top) and above the credits (bottom),
 // not hidden behind them. Set before any popup is made.
-L.Popup.mergeOptions({ autoPanPaddingTopLeft: L.point(12, 84), autoPanPaddingBottomRight: L.point(12, 36) });
+L.Popup.mergeOptions({ autoPanPaddingTopLeft: L.point(12, 132), autoPanPaddingBottomRight: L.point(12, 36) }); // clear of the search box and kind chips
 // leaflet-rotate adds bearing support; touchRotate lets phones twist with two fingers.
 // minZoom 5 keeps the whole western US in reach but stops zooming out so far that the world repeats.
 const map = L.map("map", { rotate: true, bearing: 0, touchRotate: true, rotateControl: false, minZoom: 5 }).setView([39.3, -111.6], 7);
+// leaflet-rotate's popups don't honour the padding above when they pan, so a popup near the top
+// opened under the search box and kind chips. Measure the open popup and move the map ourselves.
+map.on("popupopen", (e) => {
+  setTimeout(() => {
+    const box = e.popup.getElement && e.popup.getElement();
+    if (!box || !box.isConnected) return;
+    const p = box.getBoundingClientRect(), c = map.getContainer().getBoundingClientRect();
+    const top = 132, side = 12, bottom = 36;
+    let dx = 0, dy = 0;
+    if (p.top - c.top < top) dy = p.top - c.top - top;
+    else if (c.bottom - p.bottom < bottom && p.height < c.height - top - bottom) dy = bottom - (c.bottom - p.bottom);
+    if (p.left - c.left < side) dx = p.left - c.left - side;
+    else if (c.right - p.right < side) dx = side - (c.right - p.right);
+    if (dx || dy) map.panBy([dx, dy]);
+  }, 60);
+});
 
 // Leaflet's own buttons (zoom, layers) are links with role="button", which Enter presses but
 // Space doesn't. Make Space work too, as it does on real buttons.
@@ -318,12 +336,15 @@ function showHint(text, ms = 5000) {
   clearTimeout(hintTimer);
   hintTimer = setTimeout(() => (el.hidden = true), ms);
 }
+// The touch tip shows once per visit; on a first visit it waits until "How to read this map" is closed.
+let pendingHint = null;
 try {
   if (window.matchMedia("(pointer: coarse)").matches && !sessionStorage.getItem("phragMapHint")) {
     sessionStorage.setItem("phragMapHint", "1");
-    showHint("Drag to move · two fingers to zoom and twist to rotate", 7000);
+    pendingHint = "Drag to move · two fingers to zoom and twist to rotate";
   }
 } catch (e) { /* storage blocked: skip the tip */ }
+function showPendingHint() { if (pendingHint) { showHint(pendingHint, 7000); pendingHint = null; } }
 
 // My location and full screen.
 let youMarker = null, youAccuracy = null;
@@ -486,13 +507,23 @@ const STATUS_TEST = {
   treated: (x) => !!x.rec.treatments,
   gone: (x) => x.gone,
 };
-// The records that pass the current filters (used for drawing and for downloads).
-function visibleMarkers() {
+// Which kinds are switched on by the chips over the map. A chip can cover two kinds (data-also):
+// "Not sure which kind" is both unidentified records and "not sure" community reports.
+function kindsOn() {
   const on = {};
-  document.querySelectorAll("[data-layer]").forEach((box) => (on[box.dataset.layer] = box.checked));
+  document.querySelectorAll("[data-layer]").forEach((box) => {
+    on[box.dataset.layer] = box.checked;
+    if (box.dataset.also) on[box.dataset.also] = box.checked;
+  });
+  return on;
+}
+// The records that pass the current filters (used for drawing and for downloads). anyKind: ignore
+// the chips, for counting what each chip would show.
+function visibleMarkers(anyKind) {
+  const on = kindsOn();
   const f = moreFilters();
   const showOld = $("show-old").checked || !!(f.from || f.to), showGone = $("show-gone").checked || f.status === "gone";
-  return markers.filter((x) => on[x.cat] && (showOld || !x.old) && (showGone || !x.gone)
+  return markers.filter((x) => (anyKind || on[x.cat]) && (showOld || !x.old) && (showGone || !x.gone)
     && (!f.county || x.rec.county === f.county)
     && (!f.from || (x.year && x.year >= f.from)) && (!f.to || (x.year && x.year <= f.to))
     && (!f.status || STATUS_TEST[f.status](x)));
@@ -500,7 +531,17 @@ function visibleMarkers() {
 function applyFilters() {
   shown.clearLayers();
   const vis = visibleMarkers();
-  for (const { m } of vis) m.addTo(shown);
+  // Grey dots first, so red and blue ones are drawn on top of them where they overlap.
+  for (const { m, cat } of vis) if (cat === "unspecified") m.addTo(shown);
+  for (const { m, cat } of vis) if (cat !== "unspecified") m.addTo(shown);
+  // Each chip shows how many records of its kind pass the other filters, and looks pressed when on.
+  const counts = {};
+  for (const x of visibleMarkers(true)) counts[x.cat] = (counts[x.cat] || 0) + 1;
+  document.querySelectorAll("#kind-chips [data-layer]").forEach((box) => {
+    const n = (counts[box.dataset.layer] || 0) + (box.dataset.also ? counts[box.dataset.also] || 0 : 0);
+    box.closest(".kind-chip").querySelector(".chip-count").textContent = n.toLocaleString();
+    box.closest(".kind-chip").classList.toggle("off", !box.checked);
+  });
   const f = moreFilters(), active = !!(f.county || f.from || f.to || f.status);
   $("filter-count").textContent = !active ? ""
     : vis.length ? `Showing ${vis.length.toLocaleString()} of ${markers.length.toLocaleString()} records.`
@@ -508,8 +549,9 @@ function applyFilters() {
   $("filter-clear").hidden = !active;
 }
 
-// Remember the checkboxes between visits (this browser only).
-const FILTER_KEY = "phragFilters";
+// Remember the checkboxes between visits (this browser only). A new name when the map was simplified
+// (December 2026), so older records and gone sites start hidden for everyone once.
+const FILTER_KEY = "phragMapFilters";
 const filterBoxes = () => document.querySelectorAll("[data-layer], #show-old, #show-gone, #show-photos, #show-herds, #show-range");
 function saveFilters() {
   try {
@@ -577,22 +619,53 @@ const historyFields = (st) => ({
   treatments: st.treatments.map((t) => `${t.happened_on} ${treatmentText(t)} (${(OUTCOMES[t.outcome] || t.outcome).toLowerCase()})`).join("; "),
 });
 
-// The dot for a site. Hollow when the last check found none; an outer black ring when it has been treated.
+// The dot for a public record. Hollow when the last check found none (only drawn when "Show places
+// where it's gone" is on). Treatments are listed in the popup, not drawn.
 function siteMarker(latlng, style, st) {
-  const dot = L.circleMarker(latlng, st.gone ? { ...style, fillOpacity: 0, color: style.fillColor, weight: 2.5, dashArray: null } : style);
-  if (!st.treatments.length) return dot;
-  const ring = L.circleMarker(latlng, { radius: style.radius + 4, color: "#111", weight: 2, fill: false, interactive: false });
-  const group = L.featureGroup([ring, dot]);
-  group.getLatLng = () => dot.getLatLng();
-  return group;
+  return L.circleMarker(latlng, st.gone ? { ...style, fillOpacity: 0, color: style.fillColor, weight: 2.5 } : style);
+}
+// A community report: a pin in its kind's colour, with a ✓ once an expert has verified it, so reports
+// can't be mistaken for the many small public-record dots.
+function reportPin(latlng, cat, verified, st) {
+  const icon = L.divIcon({
+    className: "rp-pin-wrap",
+    html: `<span class="rp-pin rp-${cat}${st.gone ? " rp-gone" : ""}"><span class="rp-check">${verified ? "✓" : ""}</span></span>`,
+    iconSize: [28, 36], iconAnchor: [14, 34], popupAnchor: [0, -30],
+  });
+  const label = `Community report: ${LABELS[cat]}${verified ? ", verified by an expert" : ""}`;
+  return L.marker(latlng, { icon, title: label, alt: label, riseOnHover: true });
 }
 
-// "Last check" line near the top of a popup, and the full history at the bottom, redrawn each time
-// the popup opens so it shows the latest entries and the right buttons for whoever is signed in.
+// Every dot's popup reads top-down: a big title, one line of key facts, (grazing.js adds its cow card
+// here,) the last check, then everything else folded under "More details", then the site history.
+function popupShell(title, sub) {
+  const el = document.createElement("div");
+  el.className = "popup";
+  const h = document.createElement("h4");
+  h.textContent = title;
+  const line = document.createElement("p");
+  line.className = "popup-sub";
+  line.textContent = sub;
+  const more = document.createElement("details");
+  more.className = "popup-more";
+  const sum = document.createElement("summary");
+  sum.textContent = "More details";
+  more.append(sum);
+  el.append(h, line, more);
+  return { el, more };
+}
+
+// "Last check" and "Treated" lines above "More details", and the full history at the bottom, redrawn
+// each time the popup opens so it shows the latest entries and the right buttons for whoever is signed in.
 function addHistory(m, el, site, what) {
   if (!siteEvents) return;
   const st = siteState(site);
-  if (st.lastCheck) row(el, "Last check", `${CONDITIONS[st.lastCheck.condition]} (${fmtDay(st.lastCheck.happened_on)})`);
+  const more = el.querySelector(".popup-more");
+  const facts = document.createElement("div");
+  if (st.lastCheck) row(facts, "Last check", `${CONDITIONS[st.lastCheck.condition]} (${fmtDay(st.lastCheck.happened_on)})`);
+  const t = st.treatments[0];
+  if (t) row(facts, "Treated", `${treatmentText(t)}, ${fmtDay(t.happened_on)}${st.treatments.length > 1 ? ` (and ${st.treatments.length - 1} more)` : ""}`);
+  more.before(...facts.childNodes);
   const box = document.createElement("div");
   box.className = "site-history";
   el.appendChild(box);
@@ -657,28 +730,29 @@ function addPublicRecord(r, source) {
   const site = String(r.id || "");
   const st = siteState(site);
   const old = isOld(r.date) && !st.recent;
+  // Grey "kind not known" dots are most of the data, so they are drawn smaller and lighter than the
+  // red and blue ones, which are what people look for.
+  const known = cat !== "unspecified";
   const m = siteMarker([r.lat, r.lng], {
-    radius: 5, color: "#fff", weight: 1, fillColor: COLORS[cat], fillOpacity: old ? 0.3 : 0.85,
+    radius: known ? 7 : 5, color: "#fff", weight: known ? 1.5 : 1, fillColor: COLORS[cat], fillOpacity: old ? 0.3 : known ? 0.95 : 0.7,
   }, st);
-  const el = document.createElement("div");
-  el.className = "popup";
-  const h = document.createElement("h4");
-  h.textContent = LABELS[cat];
-  el.appendChild(h);
+  const county = countyOf(r.lat, r.lng);
+  const { el, more } = popupShell(LABELS[cat], [r.date ? "Seen " + fmtDay(r.date) : "", county && county + " County", source].filter(Boolean).join(" · "));
   if (old) {
     const w = document.createElement("p");
     w.className = "old-warning";
-    w.textContent = `Older record (${r.date.slice(0, 4)}). The patch may have changed or been treated since.`;
-    el.appendChild(w);
+    w.textContent = "Older record: the patch may have changed or been treated since.";
+    more.before(w);
   }
-  row(el, "Recorded as", r.taxon);
-  if (r.date) row(el, "Date", r.date);
-  const county = countyOf(r.lat, r.lng);
-  if (county) row(el, "County", county + " County");
-  if (r.dataset) row(el, "Dataset", r.dataset);
+  row(more, "Recorded as", r.taxon);
+  if (r.date) row(more, "Date", r.date);
+  if (county) row(more, "County", county + " County");
+  if (r.dataset) row(more, "Dataset", r.dataset);
   const a = document.createElement("a");
   a.href = r.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = `View on ${source}`;
-  el.append(a, document.createTextNode(" · "), googleLink(r.lat, r.lng));
+  const links = document.createElement("p");
+  links.append(a, document.createTextNode(" · "), googleLink(r.lat, r.lng));
+  more.append(links);
   if (/^(inat|gbif)-\d+$/.test(site)) addHistory(m, el, site, `${LABELS[cat]}: ${source} record from ${r.date || "an unknown date"}`);
   if (window.phragGrazing) phragGrazing.attach(m, el, { lat: r.lat, lng: r.lng, cat, site, kind: "record" });
   m.bindPopup(el);
@@ -707,23 +781,19 @@ function addReport(r) {
   const verified = r.status === "verified";
   const site = "report-" + r.id;
   const st = siteState(site);
-  const m = siteMarker([r.lat, r.lng], {
-    radius: 9, weight: 3, color: verified ? "#1f3d2b" : "#fff", dashArray: verified ? null : "3 3",
-    fillColor: COLORS[cat], fillOpacity: 0.9,
-  }, st);
-  const el = document.createElement("div");
-  el.className = "popup";
-  const h = document.createElement("h4");
-  h.textContent = (verified ? "Verified: " : "Unverified: ") + LABELS[cat];
-  el.appendChild(h);
-  row(el, "Date", r.observed_on);
+  const m = reportPin([r.lat, r.lng], cat, verified, st);
   const county = countyOf(r.lat, r.lng);
-  if (county) row(el, "County", county + " County");
-  row(el, "Size", (SIZES[r.patch_size] || r.patch_size) + (r.area_acres ? ` · about ${acresText(r.area_acres)}` : ""));
-  if (r.plant_stage) row(el, "Looked like", STAGES[r.plant_stage] || r.plant_stage);
-  if (r.notes) row(el, "Notes", r.notes);
-  if (r.expert_note) row(el, "Expert note", r.expert_note);
-  el.appendChild(googleLink(r.lat, r.lng));
+  const { el, more } = popupShell(cat === "unsure" ? "Phragmites (not sure which kind)" : LABELS[cat],
+    [verified ? "✓ Verified by an expert" : "Community report, waiting for an expert", "Seen " + fmtDay(r.observed_on), county && county + " County"].filter(Boolean).join(" · "));
+  row(more, "Date", r.observed_on);
+  if (county) row(more, "County", county + " County");
+  row(more, "Size", (SIZES[r.patch_size] || r.patch_size) + (r.area_acres ? ` · about ${acresText(r.area_acres)}` : ""));
+  if (r.plant_stage) row(more, "Looked like", STAGES[r.plant_stage] || r.plant_stage);
+  if (r.notes) row(more, "Notes", r.notes);
+  if (r.expert_note) row(more, "Expert note", r.expert_note);
+  const links = document.createElement("p");
+  links.append(googleLink(r.lat, r.lng));
+  more.append(links);
   addHistory(m, el, site, `Community report (${LABELS[cat]}), seen ${fmtDay(r.observed_on)}`);
   if (window.phragGrazing) phragGrazing.attach(m, el, { lat: r.lat, lng: r.lng, cat, site, size: r.patch_size, acres: r.area_acres, kind: "report" });
   m.bindPopup(el);
@@ -862,18 +932,19 @@ function renderStats(herdCount) {
   if (photoCount) parts.push(plural(photoCount, "neighbor photo"));
   if (herdCount) parts.push(plural(herdCount, "cow herd"));
   let text = parts.length ? parts.join(" · ") + "." : "";
-  if (oldCount) text += ` ${oldCount.toLocaleString()} ${oldCount === 1 ? "record is" : "records are"} older than ${OLD_YEARS} years.`;
+  if (oldCount) text += $("show-old").checked
+    ? ` ${oldCount.toLocaleString()} ${oldCount === 1 ? "record is" : "records are"} older than ${OLD_YEARS} years (drawn faded).`
+    : ` ${oldCount.toLocaleString()} older ${oldCount === 1 ? "record is" : "records are"} hidden (turn them on under Filters).`;
   const missing = [...failed.map((n) => `${n} records`), ...(reportsFailed ? ["community reports"] : [])];
   if (missing.length) text += ` ${missing.join(" and ")} couldn't be loaded. Reload the page to try again.`;
   $("stats").textContent = text.trim();
 }
 
-// With every kind of record unticked the map looks broken, so say why (also after a reload,
-// since the choice is remembered) and open the filters.
+// With every kind switched off the map looks broken, so say why under the chips (also after a
+// reload, since the choice is remembered).
 function checkNothingShown() {
   const none = ![...document.querySelectorAll("[data-layer]")].some((b) => b.checked);
   $("filters-empty").hidden = !none;
-  if (none) document.querySelector(".filter-fold").open = true;
 }
 // County, years and status. Choosing a county outlines it and zooms to it.
 const countyLine = L.layerGroup().addTo(map);
@@ -912,7 +983,7 @@ $("filter-clear").addEventListener("click", () => {
   applyFilters();
 });
 
-document.querySelectorAll("[data-layer], #show-old, #show-gone").forEach((box) => box.addEventListener("change", () => { applyFilters(); saveFilters(); checkNothingShown(); }));
+document.querySelectorAll("[data-layer], #show-old, #show-gone").forEach((box) => box.addEventListener("change", () => { applyFilters(); saveFilters(); checkNothingShown(); renderStats(herdList.length); }));
 $("show-photos").addEventListener("change", (e) => { (e.target.checked ? photoLayer.addTo(map) : map.removeLayer(photoLayer)); saveFilters(); });
 
 // ---------- Cow herds ----------
@@ -1089,59 +1160,25 @@ herdForm.addEventListener("submit", async (e) => {
   }
 });
 
-// ---------- Legend ----------
-// What every color and shape on the map means. It sits bottom right, away from the map buttons,
-// and starts open only on a big screen so it doesn't cover the map.
-L.Control.Legend = L.Control.extend({
-  options: { position: "bottomright" },
-  onAdd() {
-    const box = L.DomUtil.create("details", "map-legend");
-    box.open = window.matchMedia("(min-width: 761px) and (min-height: 860px)").matches;
-    box.addEventListener("toggle", () => { if (box.open) { clearTimeout(hintTimer); $("map-hint").hidden = true; } });
-    const title = L.DomUtil.create("summary", "", box);
-    title.textContent = "Legend";
-    // Grouped so the thirteen entries are easier to scan: the dot's color, its size and ring, then the other layers.
-    const body = L.DomUtil.create("div", "legend-body", box);
-    const groups = [
-      ["Color: which kind", "", [
-        [{ background: COLORS.invasive }, "Invasive Phragmites"],
-        [{ background: COLORS.native }, "Native Phragmites"],
-        [{ background: COLORS.unspecified }, "Phragmites, type unknown (not identified to subspecies)"],
-        [{ background: COLORS.unsure }, "Community report, unsure"],
-      ]],
-      ["Size and ring: where from", "", [
-        [{ background: COLORS.invasive }, "Small dot: public record (iNaturalist, GBIF)", "small"],
-        ["verified", "Large dot, solid ring: expert verified"],
-        ["unverified", "Large dot, dashed ring: not yet verified"],
-        ["faded", `Faded: older than ${OLD_YEARS} years, not checked since`],
-      ]],
-      ["Site history", "", [
-        ["gone", "Hollow: last check found none"],
-        ["treated", "Outer black ring: treated"],
-      ]],
-      ["Also on the map", "legend-row", [
-        [{ background: "#6b3fa0" }, "Neighbor photo"],
-        ["herd", "Cow herd", "", "🐄"],
-        ["range", `Grazing range (${RANGE_KM} km)`],
-      ]],
-    ];
-    for (const [heading, listClass, items] of groups) {
-      L.DomUtil.create("p", "legend-group", body).textContent = heading;
-      const list = L.DomUtil.create("ul", listClass, body);
-      for (const [look, text, extra, glyph] of items) {
-        const li = L.DomUtil.create("li", "", list);
-        const sw = L.DomUtil.create("span", "sw " + (typeof look === "string" ? look : "") + (extra ? " " + extra : ""), li);
-        if (typeof look === "object") Object.assign(sw.style, look);
-        if (glyph) sw.textContent = glyph;
-        li.append(document.createTextNode(text));
-      }
-    }
-    L.DomEvent.disableClickPropagation(box);
-    L.DomEvent.disableScrollPropagation(box);
-    return box;
-  },
-});
-new L.Control.Legend().addTo(map);
+// ---------- How to read this map ----------
+// The kinds are always on the chips at the top of the map; this box explains the rest in three
+// lines. It opens by itself on the first visit (this browser), then from the ? button.
+const helpBox = $("map-help");
+L.DomEvent.disableClickPropagation(helpBox);
+L.DomEvent.disableScrollPropagation(helpBox);
+L.DomEvent.disableClickPropagation($("kind-chips"));
+function setHelp(open, focus) {
+  helpBox.hidden = !open;
+  $("help-btn").setAttribute("aria-expanded", String(open));
+  if (open) { clearTimeout(hintTimer); $("map-hint").hidden = true; } else showPendingHint();
+  if (focus) (open ? $("map-help-ok") : $("help-btn")).focus();
+  try { localStorage.setItem("phragMapHelpSeen", "1"); } catch (e) { /* storage blocked: it may show again */ }
+}
+addButtons("bottomright", "help-bar", [["?", "How to read this map", () => setHelp(helpBox.hidden, true), "help-btn"]]);
+$("map-help-ok").addEventListener("click", () => setHelp(false, true));
+helpBox.addEventListener("keydown", (e) => { if (e.key === "Escape") setHelp(false, true); });
+try { if (!localStorage.getItem("phragMapHelpSeen")) setHelp(true, false); } catch (e) { /* storage blocked: skip */ }
+if (helpBox.hidden) showPendingHint();
 
 // ---------- Share and download ----------
 $("copy-link").addEventListener("click", async () => {
@@ -1259,7 +1296,11 @@ function showAlreadyNearby(latlng) {
     "If it's the same patch, you can add a check to that record instead, or still send this report: it shows the patch is still there. ");
   const b = document.createElement("button");
   b.type = "button"; b.className = "link-btn"; b.textContent = "Show it";
-  b.addEventListener("click", () => { map.setView(c.x.m.getLatLng(), Math.max(map.getZoom(), 16)); c.x.m.openPopup(); });
+  b.addEventListener("click", () => {
+    map.setView(c.x.m.getLatLng(), Math.max(map.getZoom(), 16));
+    if (!shown.hasLayer(c.x.m)) c.x.m.addTo(shown); // an older or gone record is hidden by default; show this one
+    c.x.m.openPopup();
+  });
   box.append(b);
 }
 

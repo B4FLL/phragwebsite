@@ -4,6 +4,8 @@
 // services (Utah land ownership, Utah land use, BLM grazing allotments) are answered by this script,
 // so the test never depends on them. Run as in docs/testing.md.
 const { chromium } = require("playwright");
+// The map panel folds most of its sections (simpler map, Dec 2026): open the one holding a control first.
+const unfold = (pg, sel) => pg.evaluate((s) => { const d = document.querySelector(s); const f = d && d.closest("details"); if (f) f.open = true; }, sel);
 const SP = process.env.OUT_DIR || "/tmp";
 const URL = process.env.TARGET_URL || "http://localhost:8000";
 let failed = 0;
@@ -168,16 +170,19 @@ async function openCard(page, site) {
     await page.evaluate(() => map.closePopup());
     ok("Layers start unticked, legend hidden", !(await page.isChecked("#show-owners")) && !(await page.isChecked("#show-allotments")) && await page.locator("#owner-legend").isHidden());
     await page.evaluate(() => map.setView([40.9, -112.0], 10, { animate: false }));
+    await unfold(page, "#show-owners");
     await page.check("#show-owners");
     await page.waitForTimeout(800);
     ok("Who manages the land: tiles are asked from the Utah land ownership map, legend shows",
       requests.some((r) => r.tile && r.host === "gis.trustlands.utah.gov") && await page.locator("#owner-legend").isVisible());
+    await unfold(page, "#show-allotments");
     await page.check("#show-allotments");
     await page.waitForTimeout(800);
     ok("BLM grazing allotments: tiles are asked from BLM", requests.some((r) => r.tile && r.host === "gis.blm.gov"));
     const attrib = await page.locator(".leaflet-control-attribution").innerText();
     ok("Both layers are credited on the map", /Utah Trust Lands Administration/.test(attrib) && /BLM/.test(attrib), attrib);
     await page.locator("#grazing-land").screenshot({ path: `${SP}/grazing-layers-panel.png` });
+    await unfold(page, "#show-owners");
     await page.uncheck("#show-owners");
     ok("Unticking hides the legend", await page.locator("#owner-legend").isHidden());
     await ctx.close();

@@ -86,7 +86,7 @@ const icsLinesOk = (text) => text.endsWith("\r\n") && text.split("\r\n").every((
     reports = await page.evaluate(() => localStorage.getItem("phragReports"));
 
     // A check on an iNaturalist record, then the reminder.
-    const site = await page.evaluate(() => { const x = markers.find((m) => m.rec.source === "iNaturalist"); x.m.openPopup(); return x.site; });
+    const site = await page.evaluate(() => { const x = markers.find((m) => m.rec.source === "iNaturalist" && shown.hasLayer(m.m)); x.m.openPopup(); return x.site; });
     await page.click(".leaflet-popup .history-actions button:has-text('Add a check')");
     await page.selectOption("#site-form [name=condition]", "still_there");
     await page.click("#site-form [type=submit]");
